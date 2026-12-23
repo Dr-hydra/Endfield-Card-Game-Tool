@@ -4,7 +4,7 @@ using Endfield.CardGame.Cloud;
 namespace Endfield.CardGame.Core;
 
 public sealed record AssistantState(Position? Position, Observation Frame, bool Ready, bool Paused, bool Automatic,
-    bool Busy, Selection? Suggestion, string Status, string? Alert, bool Outside, SeriesProgress? Series = null, int DelayMs = 0);
+    bool Busy, Selection? Suggestion, string Status, string? Alert, bool Outside, SeriesProgress? Series = null, int DelayMs = 0, BidDecision? BidDecision = null);
 
 // Called serially from the session loop. The owner cancels the loop's authorization
 // immediately on focus loss/stop and validates it again at the physical input boundary.
@@ -22,7 +22,10 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
     private MatchRun? _run;
     private Auction? _auction;
     private CancellationTokenSource? _bidStop;
-    private Task<bool>? _bidRequest;
+    private Task<BidDecision>? _bidRequest;
+    private BidDecision? _newBid;
+    private Cards? _confirmedClaim;
+    private Observation? _claimFrame;
     private sealed record BidClick(Auction Bid, bool Take, TimeSpan SentAt, int Seconds, int Attempt);
     private BidClick? _bidSent;
     private TimeSpan _bidSeen, _bidSince, _delayStart;
@@ -76,6 +79,8 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
     public void Reset()
     {
         _tracker.Reset();
+        _confirmedClaim = null;
+        _claimFrame = null;
         _sawPlay = false;
         SetAutomatic(false);
     }
@@ -97,6 +102,27 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         _auction = null;
     }
 
+    private void ObserveClaim(Observation o)
+    {
+        // A click can be ignored or retried. Only the visible result on
+        // consecutive fresh frames establishes that we took part in the auction.
+        if (o.Stage is Stage.Dealing or Stage.Playing or Stage.Result || o.Entry != Entry.None)
+            _confirmedClaim = null;
+        if (o.Stage != Stage.Bidding || !o.SelfClaimVisible || o.Hand is not { Count: 17 } hand ||
+            o.Clock == Seat.Self || o.Bid != null)
+        {
+            _claimFrame = null;
+            return;
+        }
+        if (_claimFrame is { } prior && prior.Hand == hand && o.Frame > prior.Frame &&
+            (o.Time-prior.Time).TotalMilliseconds is > 0 and <= 500)
+        {
+            _confirmedClaim = hand;
+            _bidSent = null;
+        }
+        _claimFrame = o;
+    }
+
     private void CheckBid(Observation o, DecisionOptions options, Func<ClickIntent,string?> click)
     {
         if (o.Stage == Stage.Playing || o.Stage == Stage.Dealing ||
@@ -107,6 +133,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             CancelBid();
             return;
         }
+        bid = bid with { Rebid = _confirmedClaim == bid.Hand };
         if (_auction != bid || o.Time - _bidSeen > TimeSpan.FromMilliseconds(500))
         {
             CancelBid();
@@ -142,8 +169,8 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             return;
         }
         if (!_bidRequest.IsCompleted || stableMs < 420 && seconds > options.ReserveSeconds + 1.2) return;
-        bool take;
-        try { take = _bidRequest.GetAwaiter().GetResult(); }
+        BidDecision result;
+        try { result = _bidRequest.GetAwaiter().GetResult(); }
         catch (Exception ex)
         {
             Pause(ex is InvalidDataException or TimeoutException or InvalidOperationException or FileNotFoundException ?
@@ -153,7 +180,9 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         _bidStop?.Dispose();
         _bidStop = null;
         _bidRequest = null;
-        SendBid(take,1);
+        if (result.Auction != bid) return;
+        _newBid = result;
+        SendBid(result.Take,1);
 
         void SendBid(bool claim, int attempt)
         {
@@ -181,6 +210,8 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
     public AssistantState Observe(Observation o, DecisionOptions options, bool authorized, Func<ClickIntent,string?>? click,
         bool suppressDecisions = false)
     {
+        _newBid = null;
+        ObserveClaim(o);
         var p = _tracker.Push(o);
         bool canInput = authorized && !replay && click != null;
         if (_auto && !_paused && !canInput) Pause("窗口失焦，自动已暂停");
@@ -315,9 +346,13 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             Entry.Home => "活动主页", Entry.ChooseMode => "选择环带斗牌", Entry.Match => "进入匹配",
             Entry.Matching => "正在匹配", _ => "对局结算"
         };
-        else if (o.Bid != null && _auto) text = _bidSent != null ? "等待夺权反馈" : "叫抢决策中";
+        else if (o.Bid != null && _auto)
+        {
+            var stage = _auction?.Rebid == true ? "再次争夺" : "首次叫抢";
+            text = _bidSent is { } sentBid ? $"{stage} · {(sentBid.Take ? "夺权" : "放弃")}" : $"{stage}决策中";
+        }
         return new(p, o, _tracker.Ready, _paused, _auto, _pending != null || _bidRequest != null,
-            _tracker.Ready && !_paused && !_tracker.Outside ? _selection : null, text, alert, _tracker.Outside, Series, _delayMs);
+            _tracker.Ready && !_paused && !_tracker.Outside ? _selection : null, text, alert, _tracker.Outside, Series, _delayMs, _newBid);
     }
 
     public void Dispose() => CancelPending();

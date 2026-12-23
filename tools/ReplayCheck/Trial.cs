@@ -61,6 +61,9 @@ internal static class Trial
                 return null;
             }
             var result = flow.Observe(o,options,true,Output,suppressDecisions:true);
+            if (result.BidDecision is { } b)
+                Console.WriteLine($"AUCTION {o.Time.TotalSeconds:F2} {(b.Auction.Rebid?"rebid":"initial")} " +
+                    $"visible={string.Join(',',b.Auction.Previous)} encoded={string.Join(',',b.ModelPrior!)} choice={b.ModelBid}");
             if (o.Entry == Entry.Matching || o.Stage == Stage.Dealing)
             {
                 matchSent = null;

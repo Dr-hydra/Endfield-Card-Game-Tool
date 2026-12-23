@@ -315,6 +315,17 @@ internal sealed class Session : IDisposable
     private void Log(AssistantState state)
     {
         if (!_preferences.LogEnabled) return;
+        if (state.BidDecision is { } decision)
+        {
+            var bid = decision.Auction;
+            Preferences.Log("bidDecision",new
+            {
+                state.Frame.Frame, state.Frame.Seconds, decision.Engine,
+                stage = bid.Rebid ? "rebid" : "initial", hand = bid.Hand.ToString(),
+                bid.Left, bid.Right, decision.ModelPrior, decision.LegalBids, decision.Logits, decision.ModelBid,
+                action = decision.Take ? "Bid" : "Decline"
+            });
+        }
         var p = state.Position;
         if (p != null && p.Version != _logged)
         {

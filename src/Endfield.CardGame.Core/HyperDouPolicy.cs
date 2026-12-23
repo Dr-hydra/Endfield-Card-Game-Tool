@@ -11,10 +11,10 @@ public sealed class HyperDouPolicy(string path) : ILocalPolicy
     public string Name => "HyperDou-Net";
     private readonly InferenceSession _model = Inference.Open(path);
 
-    public bool Bid(Auction auction)
+    public BidDecision Bid(Auction auction)
     {
         // Map successive positive claims to increasing bids, with the bottom hidden.
-        var prior = auction.Previous;
+        var prior = auction.ModelPrior;
         byte[] ranks = new byte[120], state = new byte[30];
         for (int r = 0; r < 15; r++)
         {
@@ -32,7 +32,10 @@ public sealed class HyperDouPolicy(string path) : ILocalPolicy
         state[25] = 15;
         var logits = Inference.Run(_model, Inference.Tensor("ranks",ranks,1,15,8),
             Inference.Tensor("state",state,1,30), Inference.Tensor("positions", new long[]{prior.Length},1));
-        return Enumerable.Range(126+state[9],3-state[9]).Any(i=>logits[i] > logits[125]);
+        var scores = logits[125..129];
+        int[] legal = [0, .. Enumerable.Range(1+state[9],3-state[9])];
+        int choice = legal.MaxBy(i=>scores[i]);
+        return new(auction,choice != 0,Name,prior,legal,scores,choice);
     }
 
     private static int TypeCode(Kind k) => k switch

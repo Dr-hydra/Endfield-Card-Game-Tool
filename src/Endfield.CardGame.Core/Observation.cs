@@ -5,11 +5,14 @@ namespace Endfield.CardGame.Core;
 
 public enum Stage { Lobby, Dealing, Bidding, Playing, Covered, Result }
 public enum Entry { None, Home, ChooseMode, Match, Matching, Again }
-public readonly record struct Auction(Cards Hand, int Left, int Right)
+public readonly record struct Auction(Cards Hand, int Left, int Right, bool Rebid = false)
 {
     // Prior seats in turn order. Unknown seats have not acted yet.
     public int[] Previous => new[] { Left, Right }.Where(n => n >= 0).ToArray();
-    public bool Challenge => Left > 0 || Right > 0;
+    // Once our first claim has been seen on the table, this is a new
+    // yes/no challenge against the current claimant. Two visible claims
+    // are not evidence of two consecutive numeric raises.
+    public int[] ModelPrior => Rebid && Left == 1 && Right == 1 ? [1] : Previous;
 }
 public enum DeskKind { Empty, Cards, Pass, Unclear }
 public enum PassButton { Absent, Skip, NoMove }
@@ -32,6 +35,7 @@ public sealed record Observation(long Frame, TimeSpan Time, Stage Stage)
     public Entry Entry { get; init; }
     public PointF EntryPoint { get; init; }
     public Auction? Bid { get; init; }
+    public bool SelfClaimVisible { get; init; }
     public Seat? Landlord { get; init; }
     public Cards? Bottom { get; init; }
     public CardCounts Counts { get; init; } = new(-1, -1, -1);

@@ -38,10 +38,10 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
         additionalProperties = false
     };
 
-    public async Task<bool> BidAsync(string[] hand, int[] prior, string? apiKey, TimeSpan budget, CancellationToken token)
+    public async Task<bool> BidAsync(string[] hand, int[] prior, string? apiKey, TimeSpan budget, CancellationToken token, bool rebid = false)
     {
-        const string prompt = "标准三人斗地主，当前由你决定是否争夺地主。hand 是本人 17 张牌，SJ 小王，BJ 大王。previous 按先后顺序表示其他人的选择，1 是争夺，0 是放弃。底牌未知，以获胜为目标。只返回 action_id，1 表示争夺，2 表示放弃。";
-        string input = JsonSerializer.Serialize(new { hand, previous = prior });
+        const string prompt = "标准三人斗地主，当前由你决定是否争夺地主。hand 是本人 17 张牌，SJ 小王，BJ 大王。previous 表示已观察到的其他人选择，1 是争夺，0 是放弃。rebid 为 true 表示你已成功参与过争夺，现在轮到你再次选择。其他人的争夺没有叫分数值，请根据手牌和公开选择重新评估。底牌未知，以获胜为目标。只返回 action_id，1 表示争夺，2 表示放弃。";
+        string input = JsonSerializer.Serialize(new { hand, previous = prior, rebid });
         return await SendAsync(input,prompt,2,apiKey,budget,token).ConfigureAwait(false) == 1;
     }
 

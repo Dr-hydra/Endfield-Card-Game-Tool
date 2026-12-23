@@ -90,6 +90,7 @@ public sealed class Recognizer
             return new(frameId,time,bidding ? Stage.Bidding : Stage.Dealing)
             {
                 Hand = dealt, Counts = counts, Clock = bidClock, Seconds = timer,
+                SelfClaimVisible = bidding && !buttons && bidClock != Seat.Self && Yellow(Mean(850,567,221,43)),
                 Bid = buttons ? new Auction(dealt!.Value, Prior(Seat.Left,550),Prior(Seat.Right,1149)) : null,
                 PlayPoint = layout.Map(Area.Play,1640,986), PassPoint = layout.Map(Area.Pass,293,986)
             };

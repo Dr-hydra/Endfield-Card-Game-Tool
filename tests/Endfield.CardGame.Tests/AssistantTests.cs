@@ -268,6 +268,7 @@ public sealed class AssistantTests
         var service = new Service((body,token) =>
         {
             Assert.Equal(17,body.GetProperty("hand").GetArrayLength());
+            Assert.False(body.GetProperty("rebid").GetBoolean());
             Assert.Equal(1,body.GetProperty("previous")[0].GetInt32());
             Assert.False(body.TryGetProperty("bottom",out _));
             return Task.FromResult(id);
@@ -292,6 +293,56 @@ public sealed class AssistantTests
         }
         Assert.Equal([choice],sent);
         Assert.Equal(1,service.Calls);
+    }
+
+    [Theory]
+    [InlineData("confirmed",true)]
+    [InlineData("one-frame",false)]
+    [InlineData("new-hand",false)]
+    [InlineData("new-deal",false)]
+    public async Task RebidRequiresFreshEvidenceFromThisDeal(string situation,bool expected)
+    {
+        List<bool> requests=[];
+        var service = new Service((body,token) =>
+        {
+            requests.Add(body.GetProperty("rebid").GetBoolean());
+            if (requests.Count == 2)
+                Assert.Equal(new[] {1,1}, body.GetProperty("previous").EnumerateArray().Select(v=>v.GetInt32()));
+            return Task.FromResult(requests.Count == 1 ? 1 : 2);
+        });
+        using var http = new HttpClient(service);
+        using var engine = new Decisions("missing",http,_=>null);
+        using var flow = new Assistant(engine,false);
+        flow.SetAutomatic(true);
+        var hand = Cards.Parse("2AAJ101099887765443");
+        List<BidDecision> decisions=[];
+        List<CommandKind> clicks=[];
+        int frame=0;
+        async Task Observe(Seat seat, bool visible, int prior, Stage stage=Stage.Bidding)
+        {
+            var o = new Observation(++frame,TimeSpan.FromMilliseconds(frame*80),stage)
+            {
+                Hand=hand, Counts=new(17,17,17), Clock=seat, Seconds=14,
+                Bid=seat==Seat.Self ? new(hand,prior,prior) : null, SelfClaimVisible=visible,
+                PlayPoint=new(.85,.91),PassPoint=new(.15,.91)
+            };
+            var result=flow.Observe(o,Remote,true,c=>{clicks.Add(c.Kind);return null;});
+            if (result.BidDecision is { } decision) decisions.Add(decision);
+            if (result.Busy) await Task.Delay(3);
+        }
+        for (int i=0;i<100 && clicks.Count==0;i++) await Observe(Seat.Self,false,-1);
+        await Observe(Seat.Left,true,-1);
+        await Observe(Seat.Right,situation!="one-frame",-1);
+        if (situation=="new-deal") await Observe(Seat.Left,false,-1,Stage.Dealing);
+        if (situation=="new-hand") hand=Cards.Parse("AKQJJ999888776553");
+        for (int i=0;i<100 && clicks.Count==1;i++) await Observe(Seat.Self,false,1);
+        Assert.Equal([CommandKind.Bid,CommandKind.Decline],clicks);
+        Assert.Equal([false,expected],requests);
+        Assert.Equal(2,decisions.Count);
+        Assert.Equal(expected,decisions[1].Auction.Rebid);
+        Assert.Equal(expected ? new[]{1} : new[]{1,1},decisions[1].Auction.ModelPrior);
+        Assert.Null(decisions[1].Logits);
+        Assert.False(decisions[1].Take);
     }
 
     [Fact]

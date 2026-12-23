@@ -5,6 +5,10 @@ using System.Diagnostics;
 namespace Endfield.CardGame.Core;
 
 public sealed record CloudOptions(string Endpoint, string Model, CloudProtocol Protocol, int TimeoutMs = 3500);
+// Raw logits are diagnostic model outputs, not calibrated probabilities.
+public sealed record BidDecision(Auction Auction, bool Take, string Engine, int[]? ModelPrior = null,
+    int[]? LegalBids = null, float[]? Logits = null, int? ModelBid = null);
+
 public sealed record DecisionOptions(bool Cloud, CloudOptions Remote, double ReserveSeconds = 2)
 {
     public int MinDelayMs { get; init; } = 500;
@@ -76,14 +80,15 @@ public sealed class Decisions(string modelFolder, HttpClient http, Func<CloudOpt
         }
     });
 
-    public async Task<bool> BidAsync(Auction bid, DecisionOptions options, int seconds, CancellationToken token)
+    public async Task<BidDecision> BidAsync(Auction bid, DecisionOptions options, int seconds, CancellationToken token)
     {
         if (bid.Hand.Count != 17) throw new InvalidOperationException("争夺手牌不完整");
         if (options.Cloud)
         {
             var remote = options.Remote;
             var budget = TimeSpan.FromMilliseconds(Math.Min(remote.TimeoutMs, (seconds - options.ReserveSeconds)*1000 - 400));
-            return await Client(remote).BidAsync(bid.Hand.Tokens(),bid.Previous,credential(remote),budget,token).ConfigureAwait(false);
+            bool take = await Client(remote).BidAsync(bid.Hand.Tokens(),bid.Previous,credential(remote),budget,token,bid.Rebid).ConfigureAwait(false);
+            return new(bid,take,"Cloud");
         }
         lock (_sync)
         {

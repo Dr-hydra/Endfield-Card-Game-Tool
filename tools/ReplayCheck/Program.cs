@@ -3,6 +3,23 @@ using ReplayCheck;
 using Endfield.CardGame.Vision;
 using OpenCvSharp;
 
+if (args is ["bid",var modelFolder,var handText,var left,var right])
+{
+    var hand = Endfield.CardGame.Core.Cards.Parse(handText);
+    int Side(string value) => value switch { "?" => -1, "0" => 0, "1" => 1, _ => throw new ArgumentException(value) };
+    if (hand.Count != 17) throw new ArgumentException("Expected 17 cards.");
+    using var network = new Endfield.CardGame.Core.HyperDouPolicy(Path.Combine(modelFolder,"hyperdou.onnx"));
+    foreach (bool repeat in new[] { false,true })
+    {
+        var b = network.Bid(new(hand,Side(left),Side(right),repeat));
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            repeat, b.Take, b.ModelPrior, b.LegalBids, b.Logits, b.ModelBid
+        }));
+    }
+    return;
+}
+
 if (args is ["desk",var sample,var seat,..])
 {
     using var picture = Cv2.ImRead(sample);
@@ -96,6 +113,7 @@ else
         desk <frame.png> <Self|Left|Right> [x y width height]
         frame <video> <time seconds> <frame.png>
         capture <frame.png>
+        bid <model-folder> <17 cards> <left 1|0|?> <right 1|0|?>
         policies <model-folder> <deals> [trace.jsonl]
         """);
     Environment.ExitCode = 2;
