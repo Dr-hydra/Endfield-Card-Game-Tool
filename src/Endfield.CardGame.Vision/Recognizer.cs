@@ -7,6 +7,14 @@ namespace Endfield.CardGame.Vision;
 
 public sealed class Recognizer
 {
+    // Diagnostic path for a desk crop or a reference with different controls.
+    public Desk ReadDesk(Mat image, Layout layout, Seat seat)
+    {
+        using var frame = layout.Normalize(image);
+        using var green = frame.ExtractChannel(1);
+        return new CardReader(frame,green,layout).DeskFor(seat);
+    }
+
     public Observation Read(Mat image, long frameId, TimeSpan time, Layout layout)
     {
         using var frame = layout.Normalize(image);

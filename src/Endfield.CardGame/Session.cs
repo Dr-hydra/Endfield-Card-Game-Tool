@@ -324,7 +324,8 @@ internal sealed class Session : IDisposable
             {
                 replay = IsReplay, p.Version, p.Landlord, p.Full, p.Counts, p.Won, p.Active,
                 hand = p.Hand.ToString(), bottom = p.Start.Bottom.ToString(), turn?.Number,
-                turn?.Seat, cards = turn?.Cards.ToString(), time = state.Frame.Time.TotalSeconds, turn?.Source
+                turn?.Seat, cards = turn?.Cards.ToString(), time = state.Frame.Time.TotalSeconds, turn?.Source,
+                rows = turn == null ? null : state.Frame.At(turn.Seat).CandidateRows
             });
         }
         if (state.Suggestion is { } s && _recommended != s.Version)
@@ -351,7 +352,8 @@ internal sealed class Session : IDisposable
             if (state.Alert != null) Preferences.Log(state.Paused ? "pause" : "observation", new
             {
                 replay = IsReplay, f.Frame, state.Alert, state.Status, f.Clock, f.Seconds, f.Counts, hand = f.Hand?.ToString(),
-                selected = f.Selected.ToString(), desk = f.Desks.Select(d=>d.ToString()), f.PlayVisible, f.PlayLit,
+                selected = f.Selected.ToString(), desk = f.Desks.Select(d=>d.ToString()),
+                candidateRows = f.Desks.Select(d=>d.CandidateRows), f.PlayVisible, f.PlayLit,
                 pass = f.Pass.ToString(), expected = p?.Counts, p?.Active, target = p?.ToBeat.ToString()
             });
         }

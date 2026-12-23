@@ -3,6 +3,18 @@ using ReplayCheck;
 using Endfield.CardGame.Vision;
 using OpenCvSharp;
 
+if (args is ["desk",var sample,var seat,..])
+{
+    using var picture = Cv2.ImRead(sample);
+    var layout = new Layout();
+    if (args.Length == 7)
+        layout.Overrides[Area.Frame] = new(double.Parse(args[3])/picture.Width,double.Parse(args[4])/picture.Height,
+            double.Parse(args[5])/picture.Width,double.Parse(args[6])/picture.Height);
+    var d = new Recognizer().ReadDesk(picture,layout,Enum.Parse<Endfield.CardGame.Cloud.Seat>(seat,true));
+    Console.WriteLine($"{d.Kind} {d.Cards.Display()} {d.Confidence:F3} {d.CandidateRows}");
+    return;
+}
+
 if (args is ["image", var screenshot])
 {
     using var picture = Cv2.ImRead(screenshot);
@@ -81,6 +93,7 @@ else
         scan <video> <start seconds> <duration seconds> <frames per second> [width]
         verify <video> <frames per second> <width or 0> [labels.json gameIds... [--simulate models]]
         image <frame.png>
+        desk <frame.png> <Self|Left|Right> [x y width height]
         frame <video> <time seconds> <frame.png>
         capture <frame.png>
         policies <model-folder> <deals> [trace.jsonl]

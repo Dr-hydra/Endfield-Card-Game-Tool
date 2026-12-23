@@ -121,41 +121,74 @@ internal sealed class CardReader(Mat frame, Mat green, Layout layout)
         if (ratio < .23) return default;
         if (ratio < .35) return new(DeskKind.Unclear);
         Desk best = new(DeskKind.Unclear);
-        // A blurred downscaled corner needs a higher threshold than a crisp native glyph.
+        // Two overlapping rows share the same horizontal centre. A row is
+        // only part of the move (e.g. 6 + 2 or 6 + 5), so test the combined
+        // ranks before treating either row as a complete play.
+        int height = me ? 26 : 22;
+        int highY = me ? 518 : 355, lowY = me ? 560 : 390;
+        List<Glyph>? upper = null, lower = null;
         foreach (int threshold in new[] { 126, 145, 109, 158 })
         {
-            var glyphs = Scan(search, me ? 540 : 375, 13, me ? 26 : 22, cut: threshold);
-            if (glyphs.Count == 0) continue;
-            var desk = ReadGroup(cx, glyphs);
-            if (desk.Confidence > best.Confidence) best = desk;
-            if (best.Confidence > .77) break;
+            var body = Scan(search, highY, 11, height, cut: threshold);
+            if (body.Count < 3 || !Aligned(body,cx) || Combine(body) is not { } head) continue;
+            var row = Scan(search, lowY, 10, height, cut: threshold);
+            if (row.Count == 0) continue;
+            if (upper == null || body.Count > upper.Count) (upper,lower) = (body,row);
+
+            // Exposed suit marks beside the shorter second row can look
+            // like extra glyphs. Only consider a centred, contiguous run.
+            var nearest = row.OrderBy(g=>Math.Abs(g.X - cx + 24)).ToArray();
+            for (int n = Math.Min(row.Count,20-body.Count); n >= 1; n--)
+            {
+                var tail = nearest.Take(n).OrderBy(g=>g.X).ToList();
+                if (!Aligned(tail,cx) || Combine(tail) is not { } extra || !head.CanAdd(extra)) continue;
+                var together = head + extra;
+                bool valid = Rules.Parse(together).Any(m => m.Kind switch
+                {
+                    Kind.Straight or Kind.Pairs or Kind.Plane =>
+                        body.Concat(tail).Select(g=>g.Rank).SequenceEqual(together.Ranks(true)),
+                    Kind.PlaneSingles or Kind.PlanePairs or Kind.FourPairs or Kind.FourSingles => m.Wings == extra,
+                    _ => false
+                });
+                if (!valid) continue;
+                double score = Math.Min(body.Min(g=>g.Quality), tail.Min(g=>g.Quality));
+                if (together.Count > best.Cards.Count || together.Count == best.Cards.Count && score > best.Confidence)
+                    best = new(DeskKind.Cards,together,score)
+                        { CandidateRows = $"{Describe(body)} / {Describe(tail)}" };
+                break;
+            }
+            if (best.Confidence > .8) break;
         }
         if (best.Kind == DeskKind.Cards) return best;
+        if (upper != null && lower != null)
+            return best with { CandidateRows = $"{Describe(upper)} / {Describe(lower)}" };
 
-        // A plane with wings is drawn in two overlapping rows. Validate both
-        // rows separately so suit symbols never stand in for extra cards.
+        // A blurred downscaled corner needs a higher threshold than a crisp native glyph.
+        List<Glyph>? single = null;
         foreach (int threshold in new[] { 126, 145, 109, 158 })
         {
-            int height = me ? 26 : 22;
-            var body = Scan(search, me ? 518 : 355, 10, height, cut: threshold);
-            if (body.Count < 6 || body.Count % 3 != 0) continue;
-            var top = ReadGroup(cx, body);
-            if (top.Kind != DeskKind.Cards || !Rules.Parse(top.Cards).Any(m => m.Kind == Kind.Plane)) continue;
-            int len = body.Count / 3;
-            var row = Scan(search, me ? 560 : 390, 9, height, cut: threshold);
-            foreach (int count in new[] { len * 2, len })
-            {
-                if (row.Count < count) continue;
-                var wings = row.OrderBy(g => Math.Abs(g.X - cx + 24)).Take(count).OrderBy(g => g.X).ToList();
-                if (Math.Abs((wings.First().X + wings.Last().X) / 2 - (cx - 24)) > 14 ||
-                    wings.Zip(wings.Skip(1)).Any(pair => pair.Second.X - pair.First.X is < 20 or > 49)) continue;
-                if (Combine(wings) is not { } extra || !top.Cards.CanAdd(extra)) continue;
-                var together = top.Cards + extra;
-                if (Rules.Parse(together).Any(m => m.Kind is Kind.PlaneSingles or Kind.PlanePairs && m.Wings == extra))
-                    return new(DeskKind.Cards, together, Math.Min(top.Confidence, wings.Min(g => g.Quality)));
-            }
+            var glyphs = Scan(search, me ? 540 : 375, 13, height, cut: threshold);
+            if (glyphs.Count == 0) continue;
+            if (single == null || glyphs.Count > single.Count) single = glyphs;
+            var desk = ReadGroup(cx, glyphs);
+            if (desk.Cards.Count > best.Cards.Count || desk.Cards.Count == best.Cards.Count && desk.Confidence > best.Confidence)
+                best = desk;
+            // A partial 10 can read as a single alongside another faint 10.
+            // Check other thresholds when the lone rank is off-centre.
+            if (best.Confidence > .77 && (best.Cards.Count > 1 ||
+                glyphs.Count == 1 && Math.Abs(glyphs[0].X - (cx-24)) < 8)) break;
         }
-        return best;
+        return best.Kind == DeskKind.Unclear && single != null ? best with { CandidateRows = Describe(single) } : best;
+    }
+
+    private static string Describe(List<Glyph> row) => string.Join(" ",row.Select(g=>Cards.Names[g.Rank]));
+
+    private static bool Aligned(List<Glyph> row, int cx)
+    {
+        if (Math.Abs((row[0].X + row[^1].X) / 2 - (cx - 24)) > 15) return false;
+        for (int i=1; i<row.Count; ++i)
+            if (row[i].X-row[i-1].X is < 20 or > 49 || Math.Abs(row[i].Box.Y - row[i-1].Box.Y) > 6) return false;
+        return true;
     }
 
     private static Desk ReadGroup(int cx, List<Glyph> glyphs)

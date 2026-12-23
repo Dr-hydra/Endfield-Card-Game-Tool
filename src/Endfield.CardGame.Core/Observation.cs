@@ -18,6 +18,7 @@ public readonly record struct PointF(double X, double Y);
 public readonly record struct CardSlot(int Rank, bool Raised, PointF Center, PointF Click, double Confidence);
 public readonly record struct Desk(DeskKind Kind, Cards Cards = default, double Confidence = 0)
 {
+    public string? CandidateRows { get; init; }
     public bool HasMove => Kind is DeskKind.Cards or DeskKind.Pass;
     public override string ToString() => Kind switch
     {

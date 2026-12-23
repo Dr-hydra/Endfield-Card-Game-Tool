@@ -137,7 +137,9 @@ public sealed class Tracker
             _mismatch ??= o.Time;
             if (o.Time - _mismatch > TimeSpan.FromMilliseconds(630))
             {
-                Warning = "正在重新核对余数与待压牌";
+                Warning = delta > 0 && desk.Cards.Count != delta
+                    ? $"{active.Label()}少了 {delta} 张，桌面牌未读全"
+                    : "正在重新核对余数与待压牌";
                 if (o.Complete && prev.Complete && o.Clock == prev.Clock && o.Clock != null &&
                     o.Bottom == prev.Bottom && p.Hand.Contains(o.Hand.Value) &&
                     o.Counts.Left <= p.Counts.Left && o.Counts.Right <= p.Counts.Right &&
@@ -164,7 +166,18 @@ public sealed class Tracker
         if (p.Leader is { } leader)
         {
             var last = o.At(leader);
-            if (last.Kind != DeskKind.Cards || last.Cards != p.ToBeat || last.Confidence < .58) return false;
+            if (last.Kind != DeskKind.Cards || last.Cards.Empty || last.Confidence < .58) return false;
+            if (last.Cards != p.ToBeat)
+            {
+                // A later partial corner reading must not turn an already
+                // confirmed pair into a single. Require the exact ledger turn
+                // and unchanged player, hand, counts and bottom cards.
+                if (!p.ToBeat.Contains(last.Cards) || p.Active != Seat.Self || o.Clock != Seat.Self ||
+                    o.Hand != p.Hand || o.Counts != p.Counts || o.Landlord != p.Landlord ||
+                    o.Bottom != p.Start.Bottom || p.History.Length <= p.Passes) return false;
+                var turn = p.History[^(p.Passes + 1)];
+                if (turn.Seat != leader || turn.Cards != p.ToBeat || turn.Remaining != o.Counts.Get(leader)) return false;
+            }
             if (p.Passes == 1 && o.At(leader.Next()).Kind != DeskKind.Pass) return false;
             return o.Pass != PassButton.Absent;
         }
@@ -231,6 +244,13 @@ public sealed class Tracker
                 target == null ? 0 : passes);
             if (Game != null)
             {
+                // A partial row can itself look like a legal straight. Never
+                // resync to it if the missing play is the only count change.
+                var before = Game.Current;
+                if (before.Active == active && before.Counts == o.Counts && before.Hand == o.Hand) return;
+                if (target != null && before.Active == target.Seat &&
+                    before.Counts.Total() - o.Counts.Total() == before.Counts.Get(target.Seat) - o.Counts.Get(target.Seat) &&
+                    before.Counts.Total() - o.Counts.Total() != target.Cards.Length) return;
                 var sample = new Deal(start).Current;
                 if (!MatchesTarget(sample,o) || !MatchesTarget(sample,prev) ||
                     o.Pass != prev.Pass || o.Selected != prev.Selected || o.Confidence < .64) return;
