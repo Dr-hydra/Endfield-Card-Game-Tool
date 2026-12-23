@@ -4,12 +4,12 @@
 
 [最新版本](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/latest) · [快速开始](#快速开始) · [常见问题](#常见问题) · [反馈问题](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/issues) · [构建与验证](#构建与验证)
 
-## 下载 v0.2.2
+## 下载 v0.2.3
 
 | Windows x64 | 大小 | 如何启动 |
 | --- | ---: | --- |
-| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.2/Endfield-Card-Game-Tool-0.2.2-win-x64.exe)** | 39.16 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」。 |
-| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.2/Endfield-Card-Game-Tool-0.2.2-portable.zip)** | 52.46 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models` 文件夹和所有 DLL。 |
+| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.3/Endfield-Card-Game-Tool-0.2.3-win-x64.exe)** | 39.19 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」。 |
+| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.3/Endfield-Card-Game-Tool-0.2.3-portable.zip)** | 52.46 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models` 文件夹和所有 DLL。 |
 
 两种版本功能相同，均含 HyperDou-Net 1.0 和 CPU 推理库。GitHub 发布页中的 `Source code` 仅供开发者构建。
 
@@ -36,7 +36,7 @@
 
 ## 决策与隐私
 
-- **本地 AI**　默认使用 HyperDou-Net 1.0，在 CPU 上离线运行，无需配置密钥。叫抢使用模型的叫分结果，映射为争夺或放弃。
+- **本地 AI**　默认使用 HyperDou-Net 1.0，在 CPU 上离线运行，无需配置密钥。模型叫分为正时争夺，零分时放弃。首次叫抢沿用原逻辑。确认本人已参与争夺、同一手牌再次轮到自己时，如果两家都已争夺，助手将这两次争夺合并为一次 1 分叫牌交给模型评估。模型可选放弃、2 分或 3 分。
 - **云端 AI**　在「设置」填写接口地址、协议、模型名和密钥。支持 Chat Completions 和 Responses，服务须支持严格 JSON Schema。可用虚构牌局测试兼容性。云端失败时会暂停，不会自动切换模型。
 - **数据范围**　云端仅接收决策需要的手牌、公开局面和候选动作，不上传画面、昵称或 UID。密钥按服务地址保存在 Windows 凭据管理器。使用前请核对服务商的数据政策与费用。
 - **出牌节奏**　每个本人回合在首次选牌或过牌前随机等待 500–1500 毫秒。可在设置中修改范围，两项都填 0 即可关闭。倒计时紧张时会缩短或跳过等待。
@@ -57,6 +57,7 @@
 <details>
 <summary>如何读日志</summary>
 
+- `bidDecision` 记录首次叫抢（`initial`）或再次争夺（`rebid`）、本人手牌、两家选择和最终动作。本地模式另记四档原始分数和可选分值，分数不代表胜率。
 - `position` 表示已确认的牌局变化。双排顺子、连对和飞机会合并识别，再按减牌张数核对。`rows` 记录读到的两排点数。
 - `observation` 表示临时识别问题，`candidateRows` 是未确认的点数候选。`pause` 表示助手已暂停。
 - `input` 表示输入尝试。`Attempt` 为尝试次数，`Parked` 表示是否已发出移开光标的操作。是否成功出牌要看后续的画面确认。
@@ -67,7 +68,7 @@
 
 [规格书](Skydive/斗地主悬浮助手规格书-v2.md) · [回放标注](Skydive/斗地主回放标注.json) · [第三方组件与模型来源](THIRD-PARTY.md)
 
-v0.2.2 通过 103 项自动化测试。两个完整录像样本共 41 次行动，已核对座位、牌面和余数。另有两段中途离场录像和一段重复录制。录像和模拟输入无法覆盖所有实机环境，画面遮挡、非标准宽高比和游戏更新仍可能造成误识别。
+v0.2.3 通过 107 项自动化测试。两个完整录像样本共 41 次行动，已核对座位、牌面和余数。另有两段中途离场录像和一段重复录制。录像和模拟输入无法覆盖所有实机环境，画面遮挡、非标准宽高比和游戏更新仍可能造成误识别。
 
 <details>
 <summary>从源码构建 Windows x64 版本</summary>
@@ -84,7 +85,7 @@ dotnet test Endfield.CardGame.slnx -c Release
 ./tools/Publish.ps1 -Versioned
 ```
 
-安装器生成在 `artifacts/installer/`，绿色版目录为 `artifacts/portable-0.2.2/`。只需要绿色版目录时可加 `-DirectoryOnly`。使用 `PrepareModels.ps1 -IncludeBaseline` 可额外下载 DouZero-WP 作开发对照，其权重不进入发布包。
+安装器生成在 `artifacts/installer/`，绿色版目录为 `artifacts/portable-0.2.3/`。只需要绿色版目录时可加 `-DirectoryOnly`。使用 `PrepareModels.ps1 -IncludeBaseline` 可额外下载 DouZero-WP 作开发对照，其权重不进入发布包。
 
 </details>
 
