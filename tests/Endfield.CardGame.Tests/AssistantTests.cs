@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Net.Http.Json;
+using System.Text.Json;
+using Endfield.CardGame.Cloud;
+using Endfield.CardGame.Core;
+using static Endfield.CardGame.Tests.ExecutionTests;
+
+namespace Endfield.CardGame.Tests;
+
+public sealed class AssistantTests
+{
+    private static readonly DecisionOptions Remote = new(true, new("https://mock.invalid/", "sample", CloudProtocol.ChatCompletions));
+    private static readonly DecisionOptions Local = Remote with { Cloud = false };
+
+    private sealed class Service(Func<JsonElement, CancellationToken, Task<int>> choose) : HttpMessageHandler
+    {
+        public int Calls;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken token)
+        {
+            Interlocked.Increment(ref Calls);
+            using var doc = JsonDocument.Parse(await message.Content!.ReadAsStringAsync(token));
+            using var input = JsonDocument.Parse(doc.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
+            int id = await choose(input.RootElement, token);
+            var content = JsonSerializer.Serialize(new { action_id = id });
+            return new() { Content = JsonContent.Create(new { choices = new[] {
+                new { finish_reason = "stop", message = new { role="assistant", content } } } }) };
+        }
+    }
+
+    private static Cards Read(JsonElement value) => value.ValueKind == JsonValueKind.String ? default :
+        Cards.Parse(string.Join(' ',value.EnumerateArray().Select(x => x.GetString())));
+
+    // The handler returns the recorded player's choice. The controller sees only
+    // simulated screen observations. A click must pick an exposed, unraised slot.
+    [Theory]
+    [InlineData(0, 9, 20)]
+    [InlineData(1, 5, 0)]
+    public async Task ResponsiveTableCompletesEveryTurn(int index,int selfTurns,int picks)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,"games.json")));
+        var data = json.RootElement.GetProperty("games")[index];
+        var events = data.GetProperty("events");
+        var game = new Deal(DealStart.New(Enum.Parse<Seat>(data.GetProperty("landlord").GetString()!,true),
+            Read(data.GetProperty("selfHandAtStart")),Read(data.GetProperty("bottom"))));
+        var mock = new Service((input, _) =>
+        {
+            var expected = Read(events[input.GetProperty("table").GetProperty("history").GetArrayLength()][2]);
+            var move = input.GetProperty("legalMoves").EnumerateArray().Single(m => Read(m.GetProperty("cards")) == expected);
+            return Task.FromResult(move.GetProperty("id").GetInt32());
+        });
+        using var http = new HttpClient(mock);
+        using var ai = new Decisions("missing", http, _ => null);
+        using var assistant = new Assistant(ai,false);
+        assistant.SetAutomatic(true);
+        int seq=0, clicks=0, submissions=0;
+        string? Unexpected(ClickIntent intent) => throw new InvalidOperationException($"unexpected {intent.Kind}");
+        var init = See(game.Current,++seq) with { Stage=Stage.Bidding };
+        assistant.Observe(init, Remote, true, Unexpected);
+        Assert.True(assistant.Automatic);
+        for (int i=0;i<2;i++)
+            assistant.Observe(See(game.Current,++seq) with { Clock=null, PlayVisible=false },Remote,true,Unexpected);
+
+        foreach (var item in events.EnumerateArray())
+        {
+            var before = game.Current;
+            var move = Read(item[2]);
+            if (before.Active == Seat.Self)
+            {
+                Cards selected = default;
+                bool submitted = false;
+                for (int step=0;step<500 && !submitted;step++)
+                {
+                    var frame = See(before,++seq,selected);
+                    if (move.Empty && before.Legal().Length==1)
+                        frame = frame with { Pass = PassButton.NoMove, NoMoveBanner=true };
+                    string? OnClick(ClickIntent click)
+                    {
+                        if (click.Kind == CommandKind.Pick)
+                        {
+                            var slot = Assert.Single(frame.Slots,s => s.Click==click.Point);
+                            Assert.False(slot.Raised);
+                            Assert.Equal(slot.Rank,click.Rank);
+                            selected += Cards.Of(slot.Rank);
+                            Assert.True(move.Contains(selected));
+                            clicks++;
+                        }
+                        else
+                        {
+                            Assert.Equal(move,selected);
+                            Assert.Equal(move.Empty ? CommandKind.Pass : CommandKind.Submit, click.Kind);
+                            Assert.Equal(move.Empty ? frame.PassPoint : frame.PlayPoint,click.Point);
+                            submissions++;
+                            submitted = true;
+                        }
+                        return null;
+                    }
+                    var status = assistant.Observe(frame,Remote,true,OnClick);
+                    Assert.False(status.Paused,status.Alert);
+                    if (status.Busy) await Task.Delay(2);
+                }
+                Assert.True(submitted);
+                Assert.Equal(before.Hand, assistant.Position!.Hand);
+            }
+            game.Commit(before.Active,move,TimeSpan.Zero,Evidence.Simulation);
+            var after = game.Current;
+            for (int i=0; i<3; ++i)
+            {
+                var frame = See(after, ++seq) with { Clock = null, PlayVisible = false };
+                frame.Desks[(int)before.Active] = new(move.Empty ? DeskKind.Pass : DeskKind.Cards,move,.94);
+                assistant.Observe(frame,Remote,true,Unexpected);
+            }
+            Assert.Equal(after.Counts, assistant.Position!.Counts);
+            Assert.Equal(after.History.Length,assistant.Position.History.Length);
+        }
+        Assert.Equal(picks,clicks);
+        Assert.Equal(selfTurns,submissions);
+        Assert.True(assistant.Position!.Finished);
+        Assert.False(assistant.Automatic);
+        Assert.False(assistant.Paused);
+    }
+
+    [Theory]
+    [InlineData("pause")]
+    [InlineData("focus")]
+    [InlineData("reset")]
+    [InlineData("edit")]
+    [InlineData("covered")]
+    [InlineData("mode")]
+    public async Task LateDecisionCannotClick(string change)
+    {
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allow = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mock = new Service((_,_) => { sent.TrySetResult(); return allow.Task; });
+        using var http = new HttpClient(mock);
+        using var engine = new Decisions("missing",http,_=>null);
+        using var assistant = new Assistant(engine,false);
+        var p = DealTests.Sample().Current;
+        int clicks = 0;
+        string? Input(ClickIntent _) { clicks++; return null; }
+        assistant.SetAutomatic(true);
+        assistant.Observe(See(p,1), Remote, true, Input);
+        Assert.True(assistant.Observe(See(p,2),Remote,true,Input).Busy);
+        await sent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        switch (change)
+        {
+            case "pause": assistant.Pause(); break;
+            case "focus": assistant.Observe(See(p,3),Remote,false,Input); break;
+            case "reset": assistant.Reset(); break;
+            case "edit": assistant.Correct(p.Start,[]); break;
+            case "covered": assistant.Observe(See(p,3) with { Stage=Stage.Covered },Remote,true,Input); break;
+            case "mode": assistant.SetAutomatic(false); break;
+        }
+        allow.SetResult(1);
+        await Task.Delay(10);
+        for (int i=4;i<9;i++) assistant.Observe(See(p,i),Local,true,Input);
+        Assert.Equal(0,clicks);
+        Assert.True(!assistant.Automatic || assistant.Paused);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadOnlyNeverClicks(bool replay)
+    {
+        var mock = new Service((_,_)=>Task.FromResult(1));
+        using var http = new HttpClient(mock);
+        using var engine = new Decisions("missing",http,_=>null);
+        using var assistant = new Assistant(engine,replay);
+        assistant.SetAutomatic(replay);
+        int received = 0;
+        var p = DealTests.Sample().Current;
+        bool suggested = false;
+        for(int i=1;i<=300 && !suggested;i++)
+        {
+            var state = assistant.Observe(See(p,i),Remote,true,_ => { received++; return null; });
+            suggested = state.Suggestion != null;
+            if (state.Busy) await Task.Delay(2);
+        }
+        Assert.True(suggested);
+        Assert.Equal(1,mock.Calls);
+        Assert.Equal(0,received);
+    }
+
+    [Fact]
+    public async Task NoSilentFallbackOrLateRequest()
+    {
+        var mock = new Service((_,_)=>Task.FromResult(1));
+        using var http = new HttpClient(mock);
+        using var engine = new Decisions("missing",http,_=>null);
+        var p = DealTests.Sample().Current;
+        await Assert.ThrowsAsync<FileNotFoundException>(()=>engine.PickAsync(p,Local,null,default));
+        await Assert.ThrowsAsync<TimeoutException>(()=>engine.PickAsync(p,Remote,TimeSpan.FromSeconds(1),default));
+        Assert.Equal(0,mock.Calls);
+        var choice = await engine.PickAsync(p,Remote,null,default);
+        Assert.Equal(1,mock.Calls);
+        Assert.Contains(choice.Move,p.Legal());
+    }
+    [Fact]
+    public void SeriesCountsSettlementsOnlyAndNeverReplaysClicks()
+    {
+        using var http = new HttpClient();
+        using var engine = new Decisions("missing",http,_ => null);
+        using var flow = new Assistant(engine,false);
+        var game = DealTests.Sample().Current;
+        int seq = 0;
+        List<CommandKind> actions = [];
+        void Frames(Entry entry, Stage stage=Stage.Lobby)
+        {
+            for(int i=0;i<7;i++)
+            {
+                var frame = stage == Stage.Playing ? See(game,++seq) :
+                    new Observation(++seq,TimeSpan.FromMilliseconds(seq*90),stage)
+                    { Entry=entry,EntryPoint=new(.85,.90) };
+                flow.Observe(frame,Local,true,c=>{actions.Add(c.Kind); return null;},true);
+            }
+        }
+        flow.StartSeries(2);
+        Frames(Entry.Home);
+        Frames(Entry.ChooseMode);
+        Frames(Entry.Match);
+        Frames(Entry.Matching);
+        Frames(Entry.None,Stage.Bidding);
+        Frames(Entry.None,Stage.Playing);
+        Frames(Entry.None,Stage.Covered);
+        Assert.Equal(0,flow.Series!.Finished);
+        flow.Pause();
+        Frames(Entry.Again,Stage.Result);
+        Assert.Equal(1,flow.Series.Finished);
+        Assert.DoesNotContain(CommandKind.Again,actions);
+        flow.Resume();
+        Frames(Entry.Again,Stage.Result);
+        Frames(Entry.Again,Stage.Result);
+        Frames(Entry.None,Stage.Bidding);
+        Frames(Entry.None,Stage.Playing);
+        Frames(Entry.Again,Stage.Result);
+        Frames(Entry.Home);
+        Assert.Equal(2,flow.Series.Finished);
+        Assert.False(flow.Automatic);
+        Assert.Equal([CommandKind.OpenModes, CommandKind.ChooseCards, CommandKind.Match, CommandKind.Again],actions);
+    }
+
+    [Fact]
+    public void SeriesWaitsForMenuFeedbackAndReplayCannotStartIt()
+    {
+        using var http = new HttpClient();
+        using var engine = new Decisions("missing",http,_ => null);
+        foreach (bool replay in new[]{false,true})
+        {
+            using var flow = new Assistant(engine,replay);
+            flow.StartSeries(1);
+            int attempts=0;
+            for (int i=1;i<=75;i++)
+            {
+                var frame = new Observation(i,TimeSpan.FromMilliseconds(i*90),Stage.Result) { Entry=Entry.Again };
+                flow.Observe(frame,Local,true,c=>{attempts++; return null;});
+            }
+            Assert.Equal(replay ? 0 : 1,attempts);
+            Assert.Equal(!replay,flow.Paused);
+            Assert.Equal(0,flow.Series?.Finished ?? 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, CommandKind.Bid)]
+    [InlineData(2, CommandKind.Decline)]
+    public async Task BidRequiresOwnPromptAndNeverRepeats(int id, CommandKind choice)
+    {
+        var service = new Service((body,token) =>
+        {
+            Assert.Equal(17,body.GetProperty("hand").GetArrayLength());
+            Assert.Equal(1,body.GetProperty("previous")[0].GetInt32());
+            Assert.False(body.TryGetProperty("bottom",out _));
+            return Task.FromResult(id);
+        });
+        using var http = new HttpClient(service);
+        using var engine = new Decisions("missing",http,_=>null);
+        using var flow = new Assistant(engine,false);
+        flow.SetAutomatic(true);
+        var hand = Cards.Parse("2AAJ101099887765443");
+        List<CommandKind> sent = [];
+        for (int i=1;i<100;i++)
+        {
+            var o = new Observation(i,TimeSpan.FromMilliseconds(i*20),Stage.Bidding)
+            {
+                Hand=hand, Counts=new(17,17,17), Bid=new(hand,1,0),
+                Clock = i < 6 ? Seat.Right : Seat.Self, Seconds = 14,
+                PassPoint=new(.15,.91),PlayPoint=new(.85,.91)
+            };
+            var state = flow.Observe(o,Remote,true,c=>{sent.Add(c.Kind);return null;});
+            if (i<6) Assert.Empty(sent);
+            if (state.Busy) await Task.Delay(4);
+        }
+        Assert.Equal([choice],sent);
+        Assert.Equal(1,service.Calls);
+    }
+
+    [Fact]
+    public void MissedOpponentMoveReanchorsOnlyOnConfirmedSelfTurn()
+    {
+        var game = DealTests.Sample();
+        var t = new Tracker();
+        long seq=1;
+        void Push(Position p,int count)
+        {
+            for (int n=0;n<count;n++) t.Push(See(p,seq++));
+        }
+        Push(game.Current,3);
+        game.Commit(Seat.Self,Cards.Parse("3"),default,Evidence.Simulation);
+        Push(game.Current,3);
+        game.Commit(Seat.Left,Cards.Parse("5"),default,Evidence.Simulation);
+        game.Commit(Seat.Right,Cards.Parse("6"),default,Evidence.Simulation);
+        // The visible right play survives, but the left play is already gone.
+        Push(game.Current,5);
+        Assert.False(t.Ready);
+        Assert.True(t.Current!.Full);
+        Push(game.Current,16);
+        Assert.True(t.Ready);
+        Assert.False(t.Current!.Full);
+        Assert.Null(t.Current.Outside);
+        Assert.Equal(game.Current.Hand,t.Current.Hand);
+        Assert.Equal(Cards.Parse("6"),t.Current.ToBeat);
+        Assert.Equal(game.Current.Counts,t.Current.Counts);
+    }
+}

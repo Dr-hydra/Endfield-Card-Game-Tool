@@ -1,0 +1,48 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<UserControl x:Class="Endfield.CardGame.DockView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Focusable="False" FontFamily="{StaticResource Cn}"
+ Foreground="White" TextOptions.TextFormattingMode="Display">
+  <UserControl.Resources>
+    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Height" Value="46"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="FontSize" Value="16"/>
+    </Style>
+  </UserControl.Resources>
+  <Viewbox Stretch="Fill">
+    <Border x:Name="Bar" Background="#151619" Height="72">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Border Background="Transparent" Width="20" Height="72" Cursor="SizeAll" ToolTip="拖动操作条"
+          MouseLeftButtonDown="StartMove" MouseLeftButtonUp="EndMove" MouseMove="MoveBar" LostMouseCapture="LostGrip">
+          <Path Fill="#989A9C" VerticalAlignment="Center" HorizontalAlignment="Center"
+            Data="M0,0 H2 V3 H0 Z M5,0 H7 V3 H5 Z M0,7 H2 V10 H0 Z M5,7 H7 V10 H5 Z M0,14 H2 V17 H0 Z M5,14 H7 V17 H5 Z"/>
+        </Border>
+        <Border x:Name="Highlight" Background="{StaticResource Accent}" Width="82" Height="53" Padding="6,3">
+          <Viewbox StretchDirection="DownOnly">
+            <TextBlock x:Name="Recommendation" Style="{StaticResource Numeric}" FontWeight="Bold" Foreground="{StaticResource Ink}" FontSize="31" TextAlignment="Center"/>
+          </Viewbox>
+        </Border>
+        <StackPanel x:Name="Hint" Width="171" Margin="12,0" VerticalAlignment="Center">
+          <TextBlock x:Name="Source" Style="{StaticResource En}" Foreground="#C1C2C6" FontSize="12" TextTrimming="CharacterEllipsis"/>
+          <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
+            <TextBlock x:Name="Reason" FontSize="17" FontWeight="Bold"/>
+          </Viewbox>
+        </StackPanel>
+        <Button Width="85" Background="#36373A" Foreground="White" x:Name="Mode" Click="ToggleAuto" ToolTip="切换仅提示或本局自动"/>
+        <Button Width="79" Margin="7,0,0,0" Background="#EEEEEA" x:Name="Pause" Click="TogglePause">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Path x:Name="PauseSymbol" Fill="{StaticResource Ink}" Data="M0,0 H5 V15 H0 Z M9,0 H14 V15 H9 Z" VerticalAlignment="Center"/>
+            <TextBlock x:Name="PauseText" Text="暂停" Margin="7,0,0,0"/>
+          </StackPanel>
+        </Button>
+        <Button Width="45" Margin="7,0,0,0" Background="#393A3F" Click="OpenPanel" ToolTip="打开控制台，可连接、校准、更正或关闭助手">
+          <Path StrokeThickness="2" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"
+            Data="M0,1 H5 M9,1 H21 M0,8 H13 M17,8 H21 M0,15 H6 M10,15 H21 M5,-2 V4 M17,5 V11 M6,12 V18"/>
+        </Button>
+        <Button Width="36" x:Name="Fold" FontFamily="Segoe MDL2 Assets" FontSize="14" Background="Transparent" Foreground="White"
+          Content="&#xE76B;" Click="ToggleFold" ToolTip="折叠或展开"/>
+      </StackPanel>
+    </Border>
+  </Viewbox>
+</UserControl>

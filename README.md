@@ -1,33 +1,47 @@
-# Endfield Card Game Tool
+# 环带斗牌助手
 
-面向 Windows 的「环带斗牌」斗地主悬浮助手。计划通过可见画面识别手牌和公开出牌，在透明叠加层显示记牌、推荐与操作状态。
+Windows x64 上的独立 WPF 悬浮助手。使用窗口画面识别环带斗牌、记录公开行动、推荐出牌。0.2.0 支持自动叫抢、单局自动、指定局数连打和录像回放。默认仅提示。
 
-**开发阶段**　当前仓库包含规格书、两局样本标注、可独立测试的 C# 云端决策库和 Inno Setup 安装脚本。尚无可运行的游戏助手或安装包。视觉识别、叠加层、本地模型集成和自动出牌待实现。
+## 使用
 
-## 设计与样本
+1. 安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 和 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。安装器及免安装目录均已包含模型和推理库。建议使用 16∶9 无边框窗口。启动 `Endfield.CardGame.exe` 时会请求管理员权限。
+2. 进入活动主页，选择 Endfield。点击“连接游戏”后可只读观察，也可直接填入局数并点“开始连打”，然后切回游戏。每次输入都会移动系统鼠标。请在允许使用助手的场景中使用。
+3. “开启本局自动”处理本人身份争夺、选牌、核对、出牌和过牌，不主动进入匹配。“开始连打”还会选择环带斗牌并进入匹配，结算后按剩余局数续局。进行中的对局计入，已在结算页的上一局不计。手动提前离场会暂停，不计作完成。
+4. 悬浮条可拖动、折叠、暂停、恢复或切回仅提示。切出游戏会暂停自动输入。更正记录、重置或修改识别区域后，重新确认自动模式。窗口关闭后请刷新列表并重新连接。
+5. “打开录像”使用 Windows 媒体解码器，只读播放，可拖动进度条重建历史。记录页可从开局重新校验每一手。校准页支持局部框选，单独保存。日志位于 `%LOCALAPPDATA%\Dr-hydra\EndfieldCardGame`，可在设置中关闭。
 
-- [需求、技术方案和验收场景](Skydive/斗地主悬浮助手规格书-v2.md)
-- [两局共 41 次公开行动的人工标注](Skydive/斗地主回放标注.json)，不含录像
-- 计划采用一个 Windows x64 安装器，预置本地模型和推理库，使用系统的 .NET 10 Desktop Runtime x64。首版本地使用 CPU。云端单独配置，两种模式不自动互换。
+本地 AI 使用 HyperDou-Net 1.0，CPU 离线推理。将模型的叫分动作映射到争夺或放弃。对局信息缺失时，会在可核实的本人回合重新同步，未知点数显示问号，推荐质量可能下降。无法核对时保持等待。手动选牌、焦点变化和输入无反馈等情况需要接管。
 
-## 云端决策库
+云端使用用户配置的 Chat Completions 或 Responses 服务，要求严格 JSON Schema。先用设置页的虚构牌局测试兼容性。只发送决策所需的本人手牌、公开信息和候选动作，不发送截图。建议使用受信任的 HTTPS 地址。密钥按地址保存在 Windows 凭据管理器。云端失败时不会自动切换成本地。
 
-[CloudDecisionClient](src/Endfield.CardGame.Cloud/CloudDecisionClient.cs) 接收已确认的牌局、合法动作和剩余决策时间，支持 Chat Completions 和 Responses。服务端需支持严格 JSON Schema。动作编号从 1 开始，空数组表示过牌。返回值携带本地请求 ID 及所选牌，不执行鼠标输入。
+## 构建
 
-调用方为每次决策分配新的 ID，局面变化时取消旧请求，执行前再次核对返回 ID 与当前快照。使用可信的 HTTPS 端点和调用者自己的密钥。不要把凭据放进仓库。
-
-安装 .NET 10 SDK 后，在仓库根目录执行
+需要 Windows x64、.NET 10 SDK、PowerShell 7。构建安装器使用 Inno Setup 6。只有从原始权重导出时需要 Python，以下使用 Python 3.12。权重和上游模型定义按固定版本下载至本地 `artifacts`。已有转换件可放在 `artifacts/Models/hyperdou.onnx`。
 
 ```powershell
-dotnet test tests/Endfield.CardGame.Cloud.Tests -c Release
+python -m venv artifacts/build-env
+$python = "artifacts/build-env/Scripts/python.exe"
+& $python -m pip install torch==2.7.0 --index-url https://download.pytorch.org/whl/cpu
+& $python -m pip install numpy==2.2.5 onnx==1.18.0 onnxruntime==1.26.0
+./tools/PrepareModels.ps1 -Python $python
+dotnet test Endfield.CardGame.slnx -c Release
+./tools/Publish.ps1 -Versioned
 ```
 
-测试使用模拟 HTTP 处理器，不需要 API 密钥或游戏。首次还原 NuGet 依赖需要访问软件源或已有本地缓存。
+只需免安装目录可加 `-DirectoryOnly`。安装器输出到 `artifacts/installer/`，目录版位于 `artifacts/portable-0.2.0/`。如需比较 DouZero-WP，使用 `PrepareModels.ps1 -IncludeBaseline`，三份对照权重不会进入发布包。
 
-## 打包
+## 验证
 
-[安装脚本](installer/Endfield.CardGame.iss) 面向 Inno Setup 6。待桌面项目就绪后，把依赖框架的 win-x64 发布目录放在 `artifacts/publish/`，其中应含 `Endfield.CardGame.exe`、`Models/`、依赖库和第三方许可声明。用 ISCC 编译脚本，产物位于 `artifacts/installer/`。
+[规格与验收场景](Skydive/斗地主悬浮助手规格书-v2.md) · [录像标注](Skydive/斗地主回放标注.json) · [第三方声明](THIRD-PARTY.md)
 
-## 许可
+开发者可使用本地原始录像运行以下命令。识别及跟踪完成后才读取标注。`--simulate` 对真实观测运行叫抢、导航和本人回合的内存模拟，不发送系统输入。
 
-Copyright © 2026 Dr-hydra. 自有代码采用 [GNU AGPL v3.0 only](LICENSE)。第三方组件和权重沿用各自的许可证。当前仓库未分发模型权重。
+```powershell
+$labels = "Skydive/斗地主回放标注.json"
+dotnet run -c Release --project tools/ReplayCheck -- verify 202612231549.mp4 12 0 $labels A --simulate artifacts/Models
+dotnet run -c Release --project tools/ReplayCheck -- verify QQ20261223-154028-HD.mp4 12 0 $labels B1 _ _ A --simulate artifacts/Models
+```
+
+两个独立完整样本共 41 次行动，另有两段提前离场和一段重叠录像。离线核对了局面、牌面和余数。旧版实机日志已有逐张选牌、提交和过牌的画面反馈。0.2 新增导航、连打和故障恢复以离线模拟为主，未完成多局实机验收。不同游戏版本、画面遮挡、非标准宽高比、独占全屏和云端服务延迟仍可能影响识别及输入。
+
+Copyright © 2026 Dr-hydra。自有代码采用 [AGPL-3.0-only](LICENSE)。第三方组件和权重保留各自的许可。原始录像和用户数据不在仓库中。

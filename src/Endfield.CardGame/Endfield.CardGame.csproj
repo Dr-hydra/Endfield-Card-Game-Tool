@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.2.0</Version>
+    <Product>环带斗牌助手</Product>
+    <AssemblyTitle>环带斗牌助手</AssemblyTitle>
+    <Company>Dr-hydra</Company>
+    <Copyright>Copyright © 2026 Dr-hydra</Copyright>
+    <ApplicationIcon>Cards.ico</ApplicationIcon>
+    <RepositoryUrl>https://github.com/Dr-hydra/Endfield-Card-Game-Tool</RepositoryUrl>
+    <SelfContained>false</SelfContained>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Endfield.CardGame.Vision/Endfield.CardGame.Vision.csproj" />
+    <Content Include="../../artifacts/Models/hyperdou.onnx" Link="Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../../artifacts/Models/hyperdou.onnx')" />
+    <Content Include="../../THIRD-PARTY.md;../../LICENSE" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../licenses/*.txt" Link="licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)microsoft.ml.onnxruntime/1.32.0/LICENSE" Link="licenses/ONNXRuntime.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)microsoft.ml.onnxruntime/1.32.0/ThirdPartyNotices.txt" Link="licenses/ONNXRuntime-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)system.numerics.tensors/9.0.0/LICENSE.TXT" Link="licenses/System.Numerics.Tensors.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)system.numerics.tensors/9.0.0/THIRD-PARTY-NOTICES.TXT" Link="licenses/System.Numerics.Tensors-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)microsoft.windows.cswin32/0.3.259/NOTICE.txt" Link="licenses/CsWin32-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

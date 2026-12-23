@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using Endfield.CardGame.Cloud;
+
+namespace Endfield.CardGame.Core;
+
+public enum CommandKind { Pick, Submit, Pass, OpenModes, ChooseCards, Match, Again, Bid, Decline }
+public readonly record struct ClickIntent(CommandKind Kind, PointF Point, int? Rank = null);
+
+public sealed record Selection(VersionKey Version, Move Move, string Engine, TimeSpan Elapsed)
+{
+    public string Explanation(Position p)
+    {
+        if (Move.Kind == Kind.Pass)
+        {
+            if (p.Legal().Length == 1) return "无牌可出";
+            return p.Leader != p.Landlord && p.Landlord != Seat.Self ? "让队友继续出牌" : "保留手牌";
+        }
+        if (Move.Cards == p.Hand) return "这手出完即可获胜";
+        if (p.Leader is { } leader) return $"压过{leader.Label()}的 {p.ToBeat.Display("")}";
+        return $"领出{Move.Name}，还剩 {p.Hand.Count - Move.Cards.Count} 张";
+    }
+}
+
+// Exactly one transaction per AI decision. The caller immediately delivers
+// intents on the capture loop or aborts the transaction. There is no click queue.
+public sealed class TurnExecution
+{
+    private readonly Position _before;
+    private readonly Move _plan;
+    private readonly double _reserve;
+    private Cards _verified;
+    private Cards _expected;
+    private bool _waiting;
+    private bool _submitted;
+    private TimeSpan _sentAt;
+    private long _lastFrame = -1;
+    private double _clickMs = 235;
+    public bool Done { get; private set; }
+    public string? Fault { get; private set; }
+    public string Status => Fault ?? (Done ? "已确认" : _submitted ? "等待牌桌确认" :
+        _plan.Cards.Empty ? "准备过牌" : $"核对选牌  {_verified.Count} / {_plan.Cards.Count}");
+    public bool Submitted => _submitted;
+
+    public TurnExecution(Position before, Selection selection, double reserveSeconds = 2)
+    {
+        if (before.Version != selection.Version || !before.Legal().Contains(selection.Move))
+            throw new InvalidOperationException("出牌计划已失效。");
+        _before = before;
+        _plan = selection.Move;
+        _reserve = Math.Max(0, reserveSeconds) * 1000;
+    }
+
+    public static double BudgetMs(int cards, double reserveSeconds) =>
+        Math.Max(0, reserveSeconds) * 1000 + 600 + Math.Max(cards, 1) * 235;
+
+    public static CardSlot[] Map(Cards cards, CardSlot[] hand)
+    {
+        var found = new List<CardSlot>();
+        var remaining = cards;
+        // Rightmost copies first: the next exposed left corner remains visible.
+        foreach (var slot in hand.Reverse())
+        {
+            if (slot.Raised || remaining[slot.Rank] == 0) continue;
+            found.Add(slot);
+            remaining -= Cards.Of(slot.Rank);
+        }
+        return remaining.Empty ? found.ToArray() : [];
+    }
+
+    public ClickIntent? Abort(string reason)
+    {
+        Fault ??= reason;
+        return null;
+    }
+
+    public ClickIntent? Next(Observation o, Position? current, bool ready, bool authorized)
+    {
+        if (Done || Fault != null) return null;
+        if (!authorized) return Abort("自动操作已取消");
+        if (o.Frame <= _lastFrame) return null;
+        _lastFrame = o.Frame;
+        if (current == null || current.Version.Id != _before.Version.Id)
+            return Abort("牌局已变化");
+        if (_submitted)
+        {
+            if (current.Version != _before.Version)
+            {
+                var committed = current.History.ElementAtOrDefault(_before.History.Length);
+                if (committed is not { Seat: Seat.Self } || committed.Cards != _plan.Cards)
+                    return Abort("出牌反馈与计划不同");
+                Done = true;
+            }
+            else if (o.Time - _sentAt > TimeSpan.FromSeconds(3)) return Abort("提交后未收到确认，请核对");
+            return null;
+        }
+
+        // A corner can transiently disappear as it slides upward. Wait without
+        // sending any input, but only while all other evidence still agrees.
+        if (_waiting && o.Hand == null && o.Stage == Stage.Playing && o.PlayVisible &&
+            o.Clock == Seat.Self && o.Seconds > 0 && o.Counts == current.Counts &&
+            o.Bottom == current.Start.Bottom && o.Landlord == current.Landlord &&
+            current.Version == _before.Version && Tracker.MatchesTarget(current,o) &&
+            (o.Time - _sentAt).TotalMilliseconds <= 420) return null;
+        if (current.Version != _before.Version || o.Clock != Seat.Self || !o.Complete || !o.PlayVisible ||
+            o.Hand != current.Hand || o.Bottom != current.Start.Bottom || o.Landlord != current.Landlord ||
+            o.Counts != current.Counts || !Tracker.MatchesTarget(current, o) || o.Confidence < .64)
+            return Abort("手牌、回合或按钮变化，请接管");
+
+        var raised = o.Selected;
+        if (o.Seconds is not > 0 || o.Seconds * 1000 < _reserve + 600 + (_plan.Cards.Count - raised.Count) * _clickMs)
+            return Abort("倒计时不足或无法确认");
+        if (_waiting)
+        {
+            var wait = (o.Time - _sentAt).TotalMilliseconds;
+            if (wait > 1200) return Abort("选牌无反馈，请接管");
+            if (raised == _verified) return null;
+            if (raised != _expected) return Abort($"应选 {_expected.Display()}，实际为 {(raised.Empty ? "未选牌" : raised.Display())}");
+            if (!ready) return null;
+            _clickMs = Math.Max(_clickMs, wait);
+            _verified = raised;
+            _waiting = false;
+        }
+        if (raised != _verified) return Abort("检测到手动选牌，已交还控制");
+        if (!ready) return null;
+
+        _sentAt = o.Time;
+        if (_plan.Kind == Kind.Pass)
+        {
+            var available = current.Legal().Length > 1;
+            if (!current.Leader.HasValue || (available ? o.Pass != PassButton.Skip :
+                o.Pass != PassButton.NoMove || !o.NoMoveBanner)) return Abort("过牌按钮与合法动作不一致");
+            _submitted = true;
+            return new(CommandKind.Pass, o.PassPoint);
+        }
+        if (o.NoMoveBanner || o.Pass == PassButton.NoMove) return Abort("游戏显示无牌可出");
+        var left = _plan.Cards - _verified;
+        if (left.Empty)
+        {
+            if (!o.PlayLit || !current.Legal().Contains(_plan)) return Abort("出牌尚未亮起或牌型变化");
+            _submitted = true;
+            return new(CommandKind.Submit, o.PlayPoint);
+        }
+        var picks = Map(left, o.Slots);
+        if (picks.Length != left.Count || picks[0].Confidence < .65) return Abort("无法确认下一张牌的位置");
+        var slot = picks[0];
+        _expected = _verified + Cards.Of(slot.Rank);
+        _waiting = true;
+        return new(CommandKind.Pick, slot.Click, slot.Rank);
+    }
+}

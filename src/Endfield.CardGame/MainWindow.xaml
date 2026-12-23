@@ -1,0 +1,166 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<Window x:Class="Endfield.CardGame.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Endfield.CardGame"
+ Title="环带斗牌助手" Width="1172" Height="754" MinWidth="990" MinHeight="670"
+ FontFamily="{StaticResource Cn}" FontSize="14" WindowStartupLocation="CenterScreen"
+ Background="{StaticResource Page}" Foreground="{StaticResource Ink}"
+ UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="64" GlassFrameThickness="0" ResizeBorderThickness="5" CornerRadius="0" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="72"/>
+      <RowDefinition/>
+      <RowDefinition Height="36"/>
+    </Grid.RowDefinitions>
+    <Grid Background="{StaticResource Ink}" TextElement.Foreground="White">
+      <StackPanel Orientation="Horizontal" Margin="27,0,0,0" HorizontalAlignment="Left">
+        <local:CutBorder Background="{StaticResource Accent}" Width="40" Height="43" Margin="0,0,14,0">
+          <Path Fill="{StaticResource Ink}" Data="{StaticResource Suit}" Stretch="Fill" Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </local:CutBorder>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock FontSize="21" FontWeight="Bold" Text="环带斗牌助手"/>
+          <TextBlock Style="{StaticResource En}" FontSize="10.5" Foreground="#C6C8C6" Text="E N D F I E L D   /   C A R D S" Margin="1,2,0,0"/>
+        </StackPanel>
+      </StackPanel>
+      <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True" RadioButton.Checked="TabChanged">
+        <RadioButton x:Name="HomeTab" Style="{StaticResource Tab}" Content="对局" Tag="0" IsChecked="True"/>
+        <RadioButton x:Name="HistoryTab" Style="{StaticResource Tab}" Content="牌局记录" Tag="1"/>
+        <RadioButton x:Name="CalTab" Style="{StaticResource Tab}" Content="画面校准" Tag="2"/>
+        <RadioButton x:Name="PrefTab" Style="{StaticResource Tab}" Content="设置" Tag="3"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,17,0" HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True">
+        <Button Style="{StaticResource Glyph}" Content="&#xE921;" Click="MinimizeApp" ToolTip="最小化"/>
+        <Button x:Name="MaxButton" Style="{StaticResource Glyph}" Content="&#xE922;" Click="MaximizeApp" ToolTip="最大化或还原"/>
+        <Button Style="{StaticResource Glyph}" Content="&#xE8BB;" Click="CloseApp" ToolTip="退出助手"/>
+      </StackPanel>
+    </Grid>
+    <Grid x:Name="Pages" Grid.Row="1" Margin="27,23,27,20">
+      <Grid x:Name="Home">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition/>
+          <ColumnDefinition Width="19"/>
+          <ColumnDefinition Width="336"/>
+        </Grid.ColumnDefinitions>
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="57"/>
+            <RowDefinition/>
+            <RowDefinition Height="71"/>
+          </Grid.RowDefinitions>
+          <DockPanel LastChildFill="True">
+            <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="打开录像" Width="110" Click="OpenMovie" ToolTip="使用本地视频回放，不发送任何输入"/>
+            <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="连接游戏" Width="110" Margin="9,0,9,0" Click="Connect" Style="{StaticResource Primary}" x:Name="ConnectButton"/>
+            <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets" Width="40" Padding="0" FontWeight="Normal" Margin="7,0,0,0" ToolTip="刷新窗口列表" Click="RefreshList"/>
+            <ComboBox VerticalAlignment="Top" x:Name="Targets" SelectionChanged="TargetChanged" ToolTip="选择要绑定的游戏窗口"/>
+          </DockPanel>
+          <Grid Grid.Row="1" Background="{StaticResource Night}" ClipToBounds="True">
+            <local:IdleArt x:Name="Standby"/>
+            <Viewbox Stretch="Uniform" IsHitTestVisible="False">
+              <Grid x:Name="PreviewFrame" Width="1600" Height="900" ClipToBounds="True">
+                <Image x:Name="Picture" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Grid x:Name="OverlayPreview" Visibility="Collapsed">
+                  <local:HudView x:Name="PreviewDisplay"/>
+                  <Canvas><local:DockView x:Name="PreviewBar"/></Canvas>
+                </Grid>
+              </Grid>
+            </Viewbox>
+            <Border x:Name="Badge" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#E018191C" Padding="12,7" Margin="12" Visibility="Collapsed">
+              <StackPanel Orientation="Horizontal">
+                <Rectangle Fill="{StaticResource Accent}" Width="7" Height="7" Margin="0,0,10,0"/>
+                <TextBlock x:Name="BadgeText" FontSize="13" Foreground="White"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Grid Grid.Row="2" Background="{StaticResource Panel}">
+            <DockPanel x:Name="SourceControls" Margin="18,0">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <TextBlock VerticalAlignment="Center" Text="局数" Foreground="{StaticResource Muted}"/>
+                <TextBox x:Name="GameCount" Text="3" Width="64" TextAlignment="Center" Margin="10,0" Height="37" VerticalAlignment="Center" ToolTip="完成指定局数后自动停止，当前局计入"/>
+                <Button Style="{StaticResource Primary}" x:Name="SeriesButton" Click="ToggleSeries" Content="开始连打" Height="37" MinWidth="102" Margin="0,0,10,0"/>
+              </StackPanel>
+              <Button x:Name="DisconnectButton" DockPanel.Dock="Right" Click="Disconnect" IsEnabled="False" Content="断开" Height="36" Margin="0,0,14,0"/>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                <TextBlock x:Name="SourceTitle" FontSize="15" FontWeight="Bold" Text="选择游戏窗口" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="SourceDetail" Margin="0,5,0,0" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </DockPanel>
+            <DockPanel x:Name="ReplayControls" Margin="15,0" Visibility="Collapsed">
+              <Button x:Name="PlayPause" Padding="0" Width="62" Content="暂停" Click="PlayOrPause"/>
+              <Button DockPanel.Dock="Right" Content="关闭" Click="Disconnect"/>
+              <CheckBox DockPanel.Dock="Right" Content="叠加层" x:Name="PreviewOverlay" Click="TogglePreview" VerticalAlignment="Center" Margin="0,0,12,0" IsChecked="True"/>
+              <ComboBox DockPanel.Dock="Right" Margin="0,0,9,0" Width="80" x:Name="Speed" SelectionChanged="SpeedChanged" SelectedIndex="0">
+                <ComboBoxItem>1 ×</ComboBoxItem><ComboBoxItem>2 ×</ComboBoxItem><ComboBoxItem>4 ×</ComboBoxItem>
+              </ComboBox>
+              <TextBlock x:Name="Timecode" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Numeric}" FontSize="15" Margin="10,0,14,0"/>
+              <Slider Margin="13,0,0,0" IsMoveToPointEnabled="True" x:Name="Timeline" VerticalAlignment="Center"
+               PreviewMouseLeftButtonDown="SeekStart" PreviewMouseLeftButtonUp="SeekFinish" PreviewKeyUp="SeekKey" ValueChanged="ShowSeekTime"/>
+            </DockPanel>
+          </Grid>
+        </Grid>
+        <Grid Grid.Column="2">
+          <Grid.RowDefinitions><RowDefinition Height="1.85*" MinHeight="137" MaxHeight="188"/><RowDefinition Height="3.05*" MinHeight="267"/><RowDefinition Height="1.10*" MinHeight="96" MaxHeight="116"/></Grid.RowDefinitions>
+          <Border Background="{StaticResource Ink}" TextElement.Foreground="White" Padding="21,14">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="27"/><RowDefinition/><RowDefinition Height="47"/></Grid.RowDefinitions>
+              <TextBlock Style="{StaticResource En}" Foreground="{StaticResource Accent}" Text="//  D E C I S I O N"/>
+              <TextBlock x:Name="EngineLabel" HorizontalAlignment="Right" Foreground="#D7D8DC" FontSize="13" Text="本地 · CPU"/>
+              <Viewbox Grid.Row="1" StretchDirection="DownOnly" Stretch="Uniform" HorizontalAlignment="Left">
+                <TextBlock x:Name="Plan" FontFamily="{StaticResource Display}" Text="等待读取" FontSize="35" FontWeight="Bold"/>
+              </Viewbox>
+              <TextBlock Grid.Row="2" x:Name="Explanation" Foreground="#D4D6D8" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="21" Text="连接后，轮到你出牌时会显示建议。"/>
+            </Grid>
+          </Border>
+          <Border Grid.Row="1" Style="{StaticResource Sheet}" Padding="20,12" Margin="0,10">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="35"/><RowDefinition Height="58"/><RowDefinition/><RowDefinition Height="31"/><RowDefinition Height="31"/>
+              </Grid.RowDefinitions>
+              <TextBlock Text="牌桌概览" Style="{StaticResource Heading}" FontSize="18"/>
+              <Button HorizontalAlignment="Right" VerticalAlignment="Top" Height="26" Background="Transparent" Content="记录  →" Padding="3,0" Click="ShowHistory"/>
+              <UniformGrid Grid.Row="1" Columns="3">
+                <StackPanel><TextBlock Style="{StaticResource Note}" x:Name="LeftSide" Text="左侧"/><TextBlock Style="{StaticResource Numeric}" x:Name="LeftCount" Text="—" FontSize="26" Margin="0,3,0,0"/></StackPanel>
+                <StackPanel><TextBlock Style="{StaticResource Note}" x:Name="SelfSide" Text="本人"/><TextBlock Style="{StaticResource Numeric}" x:Name="SelfCount" Text="—" FontSize="26" Margin="0,3,0,0"/></StackPanel>
+                <StackPanel><TextBlock Style="{StaticResource Note}" x:Name="RightSide" Text="右侧"/><TextBlock Style="{StaticResource Numeric}" x:Name="RightCount" Text="—" FontSize="26" Margin="0,3,0,0"/></StackPanel>
+              </UniformGrid>
+              <Border Grid.Row="2" BorderThickness="0,1,0,1" BorderBrush="{StaticResource Line}" Padding="0,4">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="54"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                  <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Text="手牌"/>
+                  <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock FontWeight="Bold" FontSize="15" MaxWidth="232" x:Name="Hand" Text="—" TextWrapping="Wrap" VerticalAlignment="Center"/></Viewbox>
+                </Grid>
+              </Border>
+              <TextBlock Grid.Row="3" Style="{StaticResource Note}" VerticalAlignment="Center" Text="底牌"/>
+              <TextBlock Grid.Row="3" Margin="54,0,0,0" x:Name="Bottom" Text="—" FontWeight="Bold" VerticalAlignment="Center"/>
+              <TextBlock Grid.Row="4" Style="{StaticResource Note}" VerticalAlignment="Center" Text="待压"/>
+              <TextBlock Grid.Row="4" Margin="54,0,0,0" x:Name="TargetPlay" Text="—" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+          </Border>
+          <Border Grid.Row="2" Background="{StaticResource Panel}" Padding="18,8">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition/></Grid.RowDefinitions>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="9"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Button Style="{StaticResource Solid}" x:Name="AutoButton" Content="开启本局自动" Click="ToggleAuto" IsEnabled="False"/>
+                <Button Grid.Column="2" x:Name="PauseButton" Content="暂停助手" Click="TogglePause" IsEnabled="False"/>
+              </Grid>
+              <TextBlock Grid.Row="1" Style="{StaticResource Note}" VerticalAlignment="Center" x:Name="ModeInfo" Text="本局自动含叫抢。连打还会自动匹配和续局。" LineHeight="19"/>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+      <local:HistoryPanel x:Name="History" Visibility="Collapsed"/>
+      <local:CalibrationPanel x:Name="Calibration" Visibility="Collapsed"/>
+      <local:SettingsPanel x:Name="Settings" Visibility="Collapsed"/>
+    </Grid>
+    <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="28,0">
+      <DockPanel>
+        <TextBlock Style="{StaticResource En}" VerticalAlignment="Center" DockPanel.Dock="Right" Text="AGPLv3    /    v0.2.0"/>
+        <Rectangle x:Name="Signal" Height="8" Width="8" Fill="#909399" Margin="0,0,10,0"/>
+        <TextBlock FontSize="13" Foreground="#51545A" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" x:Name="Status" Text="尚未连接"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

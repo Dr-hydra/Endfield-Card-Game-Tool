@@ -1,0 +1,341 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Endfield.CardGame.Cloud;
+using Endfield.CardGame.Core;
+using Endfield.CardGame.Vision;
+using Microsoft.Win32;
+
+namespace Endfield.CardGame;
+
+public partial class MainWindow : Window
+{
+    private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly DispatcherTimer _pulse;
+    private readonly Overlay _overlay;
+    private ScreenState? _last;
+    private bool _seeking;
+    private bool _started;
+    private string? _video;
+    internal Session? Current { get; private set; }
+    internal Preferences Config { get; private set; } = Preferences.Read();
+    internal Decisions Engine { get; }
+
+    public MainWindow(string[] args)
+    {
+        InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        MinWidth = Math.Min(MinWidth, Width);
+        MinHeight = Math.Min(MinHeight, Height);
+        Engine = new(Path.Combine(AppContext.BaseDirectory, "Models"), _http, KeyStore.Read);
+        _overlay = new(this);
+        _pulse = new(TimeSpan.FromMilliseconds(60), DispatcherPriority.Normal, Tick, Dispatcher);
+        StateChanged += (_,_) => MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+        Loaded += (_,_) =>
+        {
+            if (_started) return;
+            _started = true;
+            GameCount.Text = Config.Games.ToString();
+            Settings.Load(Config);
+            App.Animate = Config.Motion && SystemParameters.ClientAreaAnimation;
+            ReloadTargets();
+            ShowState();
+            if (args is ["--replay", var path, ..] && File.Exists(path))
+            {
+                Begin(null, path);
+                if (args.Length > 2 && double.TryParse(args[2], out var seconds) && seconds is > 0 and < 86400)
+                    Current?.Seek(TimeSpan.FromSeconds(seconds));
+            }
+            else if (args is ["--connect"] && Targets.SelectedItem is GameWindow { Preferred: true } game) Begin(game, null);
+            _pulse.Start();
+        };
+    }
+
+    private void ReloadTargets()
+    {
+        var previous = Targets.SelectedItem as GameWindow;
+        var windows = GameWindow.Enumerate();
+        Targets.ItemsSource = windows;
+        Targets.SelectedItem = windows.FirstOrDefault(w => w.Handle == previous?.Handle)
+            ?? windows.FirstOrDefault(w => w.Preferred);
+        TargetChanged(this, null);
+    }
+
+    private void TargetChanged(object sender, SelectionChangedEventArgs? e)
+    {
+        if (!_started) return;
+        var target = Targets.SelectedItem as GameWindow;
+        ConnectButton.IsEnabled = target != null;
+        if (Current != null) return;
+        SeriesButton.IsEnabled = target != null;
+        SourceTitle.Text = target == null ? "请选择游戏窗口" : target.Preferred ? "已找到 Endfield" : target.Title;
+        SourceDetail.Text = target == null ? "游戏启动后刷新窗口列表，或直接打开录像。" :
+            "连接后切回游戏即可看到悬浮层。支持窗口化和无边框全屏。";
+    }
+
+    private void RefreshList(object sender, RoutedEventArgs e) => ReloadTargets();
+    private void Connect(object sender, RoutedEventArgs e)
+    {
+        if (Targets.SelectedItem is GameWindow game) Begin(game, null);
+    }
+
+    private void Begin(GameWindow? target, string? path)
+    {
+        Current?.Dispose();
+        _overlay.Hide();
+        _last = null;
+        _video = path;
+        if (!Config.AI.Cloud) _ = Engine.WarmUpAsync();
+        Current = new(Engine, Config, target, path) { Speed = 1 << Math.Max(0, Speed.SelectedIndex) };
+        ShowState();
+        if (target != null) SourceTitle.Text = target.Title;
+    }
+
+    private void OpenMovie(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFileDialog { Title = "打开本地录像", Filter = "视频文件|*.mp4;*.m4v;*.mov;*.mkv;*.wmv;*.avi;*.webm|所有文件|*.*" };
+        if (picker.ShowDialog(this) == true) Begin(null, picker.FileName);
+    }
+
+    private void Disconnect(object sender, RoutedEventArgs e)
+    {
+        Current?.Dispose();
+        Current = null;
+        _last = null;
+        _video = null;
+        _overlay.Hide();
+        ShowState();
+        TargetChanged(this,null);
+    }
+
+    private void TabChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_started || e.OriginalSource is not RadioButton { Tag: string tag }) return;
+        int selected = int.Parse(tag);
+        for (int i = 0; i < Pages.Children.Count; i++)
+            Pages.Children[i].Visibility = selected == i ? Visibility.Visible : Visibility.Collapsed;
+        if (selected == 1) History.Refresh(Current,true);
+        if (selected == 2) Calibration.Load(Config.Layout);
+        ShowState();
+    }
+
+    private void ShowHistory(object sender, RoutedEventArgs e) => HistoryTab.IsChecked = true;
+
+    internal string Apply(Preferences next, bool credentialChanged = false)
+    {
+        var before = Config;
+        try { next.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "无法写入本地设置文件。"; }
+        Config = next;
+        if (before.AI.Cloud && !next.AI.Cloud && Current != null) _ = Engine.WarmUpAsync();
+        App.Animate = Config.Motion && SystemParameters.ClientAreaAnimation;
+        if (before.UseScreen != next.UseScreen && Current?.Window is { } target)
+            Begin(target,null);
+        else if (Current != null)
+        {
+            if (credentialChanged) Current.AutomaticMode(false);
+            Current.SetOptions(next);
+        }
+        ShowState();
+        return "已保存并应用。";
+    }
+
+    internal void GoTo(int tab)
+    {
+        if (Current is { Automatic: true, Paused: false }) Current.Pause("已打开控制台，自动暂停");
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show();
+        Activate();
+        new[] { HomeTab,HistoryTab,CalTab,PrefTab }[tab].IsChecked = true;
+    }
+
+    private void ToggleSeries(object sender, RoutedEventArgs e)
+    {
+        if (Current?.Series is { Complete: false })
+        {
+            Current.AutomaticMode(false);
+            ShowState();
+            return;
+        }
+        if (!int.TryParse(GameCount.Text, out int games) || games <= 0)
+        {
+            GameCount.SelectAll();
+            GameCount.Focus();
+            MessageBox.Show(this,"请填入要完成的局数，例如 3。","连打局数",MessageBoxButton.OK,MessageBoxImage.Information);
+            return;
+        }
+        if (Current == null && Targets.SelectedItem is GameWindow game) Begin(game,null);
+        if (Current is not { IsReplay: false } session || session.Latest?.Ended == true) return;
+        if (games != Config.Games) Apply(Config with { Games=games });
+        session.AutomaticMode(true,games);
+        ShowState();
+    }
+
+    internal void ToggleAuto(object? sender, RoutedEventArgs? e)
+    {
+        if (Current is not { IsReplay: false } session) return;
+        session.AutomaticMode(!session.Automatic);
+        ShowState();
+    }
+
+    internal void TogglePause(object? sender, RoutedEventArgs? e)
+    {
+        if (Current is not { } session) return;
+        if (session.Paused && !session.ArmPending) session.Resume();
+        else session.Pause();
+        ShowState();
+    }
+
+    private void PlayOrPause(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsReplay: true } session) return;
+        if (session.Latest?.Ended is true) session.Seek(TimeSpan.Zero);
+        else session.Hold(!session.Holding);
+        ShowState();
+    }
+
+    private void SpeedChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Current != null) Current.Speed = 1 << Math.Max(0, Speed.SelectedIndex);
+    }
+
+    private void SeekStart(object sender, MouseButtonEventArgs e) => _seeking = true;
+    private void SeekFinish(object sender, MouseButtonEventArgs e)
+    {
+        _seeking = false;
+        Current?.Seek(TimeSpan.FromSeconds(Timeline.Value));
+    }
+    private void SeekKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.Up or Key.Down)
+            Current?.Seek(TimeSpan.FromSeconds(Timeline.Value));
+    }
+
+    private void ShowSeekTime(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_seeking) Timecode.Text = $"{TimeSpan.FromSeconds(e.NewValue):mm\\:ss} / {TimeSpan.FromSeconds(Timeline.Maximum):mm\\:ss}";
+    }
+
+    private void Tick(object? sender, EventArgs e)
+    {
+        if (!_started || Current is not { } session) return;
+        session.Preview = WindowState != WindowState.Minimized && (HomeTab.IsChecked == true || CalTab.IsChecked == true);
+        var latest = session.Latest;
+        if (!ReferenceEquals(_last, latest))
+        {
+            _last = latest;
+            ShowState();
+        }
+        if (session.Window is { Active: true } && latest is { Geometry.IsValid: true, Ended: false })
+            _overlay.Render(session,latest,Config);
+        else _overlay.Hide();
+    }
+
+    private void TogglePreview(object sender, RoutedEventArgs e) => ShowState();
+
+    private void ShowState()
+    {
+        var session = Current;
+        var shot = session?.Latest;
+        var table = shot?.Table;
+        bool hasSource = session != null;
+        bool replay = session?.IsReplay == true;
+        bool paused = session?.Paused == true;
+        var m = new TableDisplay(table, Config);
+        if (HistoryTab.IsChecked == true) History.Refresh(session);
+        if (CalTab.IsChecked == true) Calibration.Offer(shot?.Picture);
+        if (shot?.Picture != null || !hasSource || shot?.Ended == true) Picture.Source = shot?.Picture;
+        Standby.Visibility = !hasSource ? Visibility.Visible : Visibility.Collapsed;
+        Badge.Visibility = hasSource ? Visibility.Visible : Visibility.Collapsed;
+        BadgeText.Text = !hasSource ? "" : shot?.Message ?? (shot == null ? "正在连接…" : $"{shot.Source}   /   {m.Title}   {m.Timer}");
+        bool preview = replay && PreviewOverlay.IsChecked == true && shot is { Picture: not null, Table.Frame.Stage: Stage.Playing };
+        if (shot?.Picture != null) PreviewFrame.Height = 1600d * shot.Picture.PixelHeight / shot.Picture.PixelWidth;
+        OverlayPreview.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
+        if (preview && HomeTab.IsChecked == true)
+        {
+            var bounds = Overlay.BarBounds(new(0,0,1600,(int)PreviewFrame.Height),Config,false);
+            PreviewDisplay.Refresh(m,false,1600);
+            PreviewBar.Refresh(m,session!,shot!.Message,false);
+            PreviewBar.Width = bounds.Width;
+            PreviewBar.Height = bounds.Height;
+            Canvas.SetLeft(PreviewBar,bounds.X);
+            Canvas.SetTop(PreviewBar,bounds.Y);
+            Badge.Visibility = shot.Message == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        EngineLabel.Text = m.Engine + (m.Pick is { } pick ? $"  ·  {pick.Elapsed.TotalMilliseconds:F0} ms" : "");
+        Plan.Text = shot?.Ended == true && table == null ? "已中断" : paused ? "已暂停" : m.Proposal;
+        Plan.Foreground = (Brush)FindResource(m.Pick != null ? "Accent" : "Panel");
+        Explanation.Text = shot?.Message != null && table == null ? shot.Message : m.Why;
+        foreach (var (seat,side,count) in new[] { (Seat.Self,SelfSide,SelfCount), (Seat.Left,LeftSide,LeftCount), (Seat.Right,RightSide,RightCount) })
+        {
+            side.Text = m.Role(seat);
+            count.Text = m.Count(seat);
+        }
+        Hand.Text = m.Hand;
+        Bottom.Text = m.Bottom;
+        TargetPlay.Text = m.Target;
+        DisconnectButton.IsEnabled = hasSource;
+        ConnectButton.Content = session?.Window == null ? "连接游戏" : "重新连接";
+        var series = session?.Series;
+        bool running = series is { Complete: false };
+        GameCount.IsEnabled = !running;
+        SeriesButton.Content = running ? "停止连打" : "开始连打";
+        SeriesButton.IsEnabled = !replay && shot?.Ended != true && (hasSource || Targets.SelectedItem != null);
+        AutoButton.IsEnabled = hasSource && !replay && shot?.Ended != true;
+        AutoButton.Content = session?.Automatic == true ? "切回仅提示" : "开启本局自动";
+        PauseButton.IsEnabled = hasSource && shot?.Ended != true;
+        PauseButton.Content = session?.ArmPending == true ? "暂停助手" : paused ? "恢复助手" : "暂停助手";
+        ModeInfo.Text = replay ? "录像只读，暂停助手会停止决策，录像仍可播放。" :
+            session?.ArmPending == true ? (running ? $"切回游戏后{series!.Label}，自动匹配、叫抢和出牌。" : "切回游戏后自动叫抢和出牌。") :
+            series?.Complete == true ? $"已完成 {series.Total} 局，连打已停止。" :
+            paused ? table?.Alert ?? "已暂停，可以接管。" :
+            running ? $"已完成 {series!.Finished} / {series.Total} 局，结算后自动续局。" :
+            session?.Automatic == true ? "本局自动叫抢和出牌，暂停可随时接管。" :
+            "本局自动含叫抢。连打还会自动匹配和续局。";
+        SourceControls.Visibility = replay ? Visibility.Collapsed : Visibility.Visible;
+        ReplayControls.Visibility = !replay ? Visibility.Collapsed : Visibility.Visible;
+        if (replay)
+        {
+            PlayPause.Content = shot?.Ended == true ? "重播" : session!.Holding ? "播放" : "暂停";
+            if (shot != null && !_seeking)
+            {
+                Timeline.Maximum = Math.Max(.01, shot.Duration.TotalSeconds);
+                Timeline.Value = shot.At.TotalSeconds;
+                Timecode.Text = $"{shot.At:mm\\:ss} / {shot.Duration:mm\\:ss}";
+            }
+        }
+        else if (hasSource)
+        {
+            SourceDetail.Text = series != null ? $"已完成 {series.Finished} / {series.Total} 局　·　{(series.Complete ? "已停止" : "含当前局")}" : shot?.Message ?? (shot?.Geometry is { IsValid: true } g ?
+                $"{g.Client.Width} × {g.Client.Height}  /  {g.Dpi} DPI   ·   {shot.Source}　切回游戏显示悬浮层" : "等待窗口画面");
+        }
+        var error = table?.Alert ?? shot?.Message;
+        var source = replay ? Path.GetFileName(_video) : session?.Window?.Title;
+        Status.Text = (hasSource ? $"{source}　/　{(error ?? m.Title)}" : "尚未连接") +
+            (GameWindow.AssistantElevated == true ? "　·　管理员" : "　·　普通权限");
+        Signal.Fill = (Brush)FindResource(error != null ? "Alert" : hasSource ? "Ink" : "Faint");
+    }
+
+    private void CloseApp(object sender, RoutedEventArgs e) => Close();
+    private void MinimizeApp(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void MaximizeApp(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Normal ? WindowState.Maximized : WindowState.Normal;
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        _pulse.Stop();
+        Current?.Dispose();
+        _overlay.Dispose();
+        _http.Dispose();
+        Engine.Dispose();
+        base.OnClosing(e);
+    }
+}

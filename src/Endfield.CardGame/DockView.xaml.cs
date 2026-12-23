@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using Endfield.CardGame.Core;
+
+namespace Endfield.CardGame;
+
+public partial class DockView : System.Windows.Controls.UserControl
+{
+    private readonly MainWindow? _host;
+    private readonly Overlay? _parent;
+    private Point? _anchor;
+    private bool _paused;
+
+    public DockView() => InitializeComponent();
+
+    internal DockView(MainWindow host, Overlay parent) : this()
+    {
+        _host = host;
+        _parent = parent;
+    }
+    internal bool Folded { get; private set; }
+
+    internal void Refresh(TableDisplay m, Session session, string? alert, bool compact)
+    {
+        bool paused = session.Paused;
+        Opacity = m.Options.Opacity;
+        Highlight.Visibility = Hint.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        Recommendation.Text = m.Pick != null ? m.Proposal : paused ? "暂停" :
+            m.Frame?.Clock is { } actor ? actor.Label() : m.Frame?.Stage == Stage.Result ? "结算" : "等待";
+        string engine = m.Options.AI.Cloud ? "C L O U D" : "L O C A L";
+        Source.Text = $"{engine}    /    " + (paused ? "手动接管" :
+            m.Pick?.Move.Name ?? (m.Frame?.Seconds is { } t ? $"{t} s" : m.Mode));
+        var why = alert ?? m.State?.Alert ?? (m.State?.Series?.Complete == true && m.Frame?.Stage == Stage.Result ?
+            m.State.Series.Label : m.Pick != null && m.Playing != null ? m.Pick.Explanation(m.Playing) :
+            m.Playing?.Leader != null ? $"待压   {m.Target}" : m.Title);
+        Reason.Text = why;
+        Hint.ToolTip = why;
+        Mode.Content = session.Automatic ? session.Series?.Label ?? "本局自动" : "仅提示";
+        Mode.FontSize = Mode.Content.ToString()!.Length > 8 ? 11 : 15;
+        Mode.ToolTip = session.Series is { Complete:false } ? "停止连打并切回仅提示" : "切换仅提示或本局自动";
+        Mode.Background = session.Automatic ? (Brush)FindResource("Accent") : Brushes.DimGray;
+        Mode.Foreground = session.Automatic ? (Brush)FindResource("Ink") : Brushes.White;
+        if (_paused != paused)
+        {
+            _paused = paused;
+            PauseText.Text = paused ? "恢复" : "暂停";
+            PauseSymbol.Data = Geometry.Parse(paused ? "M0,0 L13,8 0,16Z" : "M0,0 H5 V15 H0 Z M9,0 H14 V15 H9 Z");
+        }
+    }
+
+    private void TogglePause(object sender, RoutedEventArgs e) => _host?.TogglePause(sender,e);
+    private void ToggleAuto(object sender, RoutedEventArgs e) => _host?.ToggleAuto(sender,e);
+    private void OpenPanel(object sender, RoutedEventArgs e) => _host?.GoTo(0);
+    private void ToggleFold(object sender, RoutedEventArgs e)
+    {
+        Folded = !Folded;
+        Fold.Content = Folded ? "\uE76C" : "\uE76B";
+    }
+    private void StartMove(object sender, MouseButtonEventArgs e)
+    {
+        if (_host?.Current is { Automatic: true }) _host?.Current.Pause("正在移动操作条，自动暂停");
+        _anchor = PointToScreen(e.GetPosition(this));
+        ((UIElement)sender).CaptureMouse();
+    }
+    private void MoveBar(object sender, MouseEventArgs e)
+    {
+        if (_anchor is not { } start || e.LeftButton != MouseButtonState.Pressed) return;
+        Point current = PointToScreen(e.GetPosition(this));
+        _parent?.Move(current - start);
+        _anchor = current;
+    }
+    private void EndMove(object sender, MouseButtonEventArgs e) => ((UIElement)sender).ReleaseMouseCapture();
+    private void LostGrip(object sender, MouseEventArgs e)
+    {
+        if (_anchor.HasValue) _parent?.CommitMove();
+        _anchor = null;
+    }
+}

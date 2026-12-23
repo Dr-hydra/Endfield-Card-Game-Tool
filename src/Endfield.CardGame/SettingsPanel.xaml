@@ -1,0 +1,91 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<UserControl x:Class="Endfield.CardGame.SettingsPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="66"/></Grid.RowDefinitions>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="19"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Sheet}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,7,0">
+            <TextBlock Style="{StaticResource En}" Text="//  D E C I S I O N   E N G I N E"/>
+            <TextBlock Style="{StaticResource Heading}" Text="出牌决策" Margin="0,4,0,12"/>
+            <ComboBox x:Name="Source" SelectionChanged="SourceChanged" Margin="0,0,0,11">
+              <ComboBoxItem>本地　/　HyperDou-Net 1.0 · CPU</ComboBoxItem>
+              <ComboBoxItem>云端　/　严格结构化输出</ComboBoxItem>
+            </ComboBox>
+            <TextBlock x:Name="SourceHelp" Style="{StaticResource Note}" Text="离线运行，使用安装包内的模型。" LineHeight="19" Margin="0,0,0,12"/>
+            <StackPanel x:Name="RemotePanel">
+              <TextBlock Style="{StaticResource Note}" Text="接口地址"/>
+              <TextBox x:Name="Endpoint" TextChanged="AddressChanged" Margin="0,5,0,10"/>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <StackPanel>
+                  <TextBlock Style="{StaticResource Note}" Text="协议"/>
+                  <ComboBox x:Name="Protocol" Margin="0,5,0,10" Height="37">
+                    <ComboBoxItem>Chat Completions</ComboBoxItem><ComboBoxItem>Responses</ComboBoxItem>
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Style="{StaticResource Note}" Text="模型名称"/>
+                  <TextBox x:Name="Model" Margin="0,5,0,10"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock Style="{StaticResource Note}" Text="API 密钥　/　保存在 Windows 凭据管理器"/>
+              <DockPanel Margin="0,5,0,10">
+                <Button DockPanel.Dock="Right" Content="清空" Height="37" Click="ClearKey" Margin="10,0,0,0"/>
+                <PasswordBox x:Name="Secret"/>
+              </DockPanel>
+            </StackPanel>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Style="{StaticResource Note}" Text="云端超时（毫秒）"/>
+                <TextBox x:Name="Timeout" Margin="0,5,0,12"/>
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <TextBlock Style="{StaticResource Note}" Text="出牌安全余量（秒）"/>
+                <TextBox x:Name="Reserve" Margin="0,5,0,12"/>
+              </StackPanel>
+            </Grid>
+            <DockPanel>
+              <Button DockPanel.Dock="Left" x:Name="TestButton" Click="Test" Content="测试云端接口" Height="36"/>
+              <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="12,0,0,0" Text="仅发送一组虚构牌局和两个候选动作。"/>
+            </DockPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Border Grid.Column="2" Style="{StaticResource Sheet}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,7,0">
+            <TextBlock Style="{StaticResource En}" Text="//  O V E R L A Y   &amp;   C A P T U R E"/>
+            <TextBlock Style="{StaticResource Heading}" Text="悬浮层与采集" Margin="0,4,0,12"/>
+            <ComboBox x:Name="Theme"><ComboBoxItem>深色面板</ComboBoxItem><ComboBoxItem>浅色面板</ComboBoxItem></ComboBox>
+            <DockPanel Margin="0,15,0,5">
+              <TextBlock Style="{StaticResource Note}" Text="不透明度" VerticalAlignment="Center"/>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding Value,ElementName=OpacityLevel,StringFormat={}{0:P0}}" Width="60" TextAlignment="Right" FontFamily="{StaticResource Display}" FontSize="16"/>
+              <Slider x:Name="OpacityLevel" Minimum="0.3" Maximum="1" Margin="16,0,0,0" TickFrequency=".01"/>
+            </DockPanel>
+            <CheckBox Content="紧凑显示，收起侧栏" x:Name="Compact"/>
+            <CheckBox Content="记牌表包含本人手牌" x:Name="Unplayed"/>
+            <CheckBox Content="悬浮层置顶" x:Name="Top"/>
+            <CheckBox Content="跟随系统播放界面动效" x:Name="Motion"/>
+            <Button Content="还原操作条位置" Click="ResetBar" Margin="0,6,0,12" Height="35" HorizontalAlignment="Left"/>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="0,9,0,0">
+              <StackPanel>
+                <CheckBox Content="改用可见区域截屏（只在游戏前台采集）" x:Name="Screen"/>
+                <CheckBox Content="在本机记录牌局与操作日志" x:Name="Logs"/>
+                <TextBlock Style="{StaticResource Note}" LineHeight="19" Margin="0,4,0,0" Text="默认按窗口采集。日志包含点数、行动和耗时，不保存截图、昵称、UID 或密钥。"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+    <DockPanel Grid.Row="1" LastChildFill="True" Margin="0,15,0,0">
+      <Button DockPanel.Dock="Right" Content="保存并应用" Style="{StaticResource Primary}" Click="Save" Width="174" Height="47"/>
+      <Button DockPanel.Dock="Right" Content="还原修改" Click="Reload" Margin="0,0,12,0" Height="47"/>
+      <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="0,0,20,0" x:Name="Feedback" Text="切换 AI 来源会取消当前请求。修改采集方式后会重新连接窗口。"/>
+    </DockPanel>
+  </Grid>
+</UserControl>

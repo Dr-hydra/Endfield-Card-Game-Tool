@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<Application x:Class="Endfield.CardGame.App"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShutdownMode="OnMainWindowClose">
+  <Application.Resources>
+    <ResourceDictionary Source="Theme.xaml"/>
+  </Application.Resources>
+</Application>

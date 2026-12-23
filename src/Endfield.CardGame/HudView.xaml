@@ -1,0 +1,93 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<UserControl x:Class="Endfield.CardGame.HudView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Focusable="False" FontFamily="{StaticResource Cn}"
+ Foreground="White" TextOptions.TextFormattingMode="Display">
+  <UserControl.Resources>
+    <SolidColorBrush x:Key="Surface" Color="#F21A1B1E"/>
+    <SolidColorBrush x:Key="Text" Color="#FAFAF8"/>
+    <SolidColorBrush x:Key="Subtle" Color="#C1C2C6"/>
+    <SolidColorBrush x:Key="Rule" Color="#48FFFFFF"/>
+    <Style x:Key="Side" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource Surface}"/>
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="Padding" Value="15,11,15,9"/>
+      <Setter Property="Width" Value="244"/>
+      <Setter Property="Height" Value="202"/>
+    </Style>
+    <Style x:Key="Overline" TargetType="TextBlock" BasedOn="{StaticResource En}">
+      <Setter Property="Foreground" Value="{DynamicResource Subtle}"/>
+    </Style>
+  </UserControl.Resources>
+  <Viewbox Stretch="Fill">
+    <Canvas Width="1600" Height="900" ClipToBounds="True">
+      <Border x:Name="TopBar" Canvas.Top="18" Canvas.Left="174" Padding="11,8" Background="#E6151619" TextElement.Foreground="White">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Rectangle Fill="{StaticResource Accent}" Width="5" Height="17" Margin="0,0,10,0"/>
+          <TextBlock x:Name="TopMode" FontSize="15" FontWeight="Bold"/>
+          <TextBlock x:Name="TopState" Margin="13,0,0,0" FontSize="15"/>
+          <TextBlock x:Name="TopTimer" Style="{StaticResource Numeric}" Foreground="{StaticResource Accent}" FontSize="18" Margin="12,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Border>
+      <Border x:Name="LeftPanel" Style="{StaticResource Side}">
+        <StackPanel>
+          <Grid Height="54">
+            <StackPanel>
+              <TextBlock Style="{StaticResource Overline}" Text="//  H I S T O R Y"/>
+              <TextBlock Text="出牌记录" FontSize="20" FontWeight="Bold"/>
+            </StackPanel>
+            <TextBlock x:Name="LeftStatus" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource Subtle}"/>
+          </Grid>
+          <ItemsControl x:Name="History">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Rule}" Height="32">
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="43"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Number}" Style="{StaticResource Overline}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Player}" FontSize="15" VerticalAlignment="Center"/>
+                    <Viewbox Grid.Column="2" StretchDirection="DownOnly" HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <TextBlock x:Name="Move" Text="{Binding Move}" Style="{StaticResource Numeric}" FontSize="18"/>
+                    </Viewbox>
+                  </Grid>
+                </Border>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding Passed}" Value="True">
+                    <Setter TargetName="Move" Property="Foreground" Value="{DynamicResource Subtle}"/>
+                    <Setter TargetName="Move" Property="FontSize" Value="14"/>
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <Border x:Name="RightPanel" Style="{StaticResource Side}">
+        <StackPanel>
+          <Grid Height="53">
+            <StackPanel>
+              <TextBlock Style="{StaticResource Overline}" Text="//  R E M A I N I N G"/>
+              <TextBlock x:Name="CountsTitle" FontWeight="Bold" FontSize="20"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Numeric}" FontSize="38" x:Name="Total" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+          </Grid>
+          <ItemsControl x:Name="Ranks">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Columns="5" Rows="3"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Height="42" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Rule}" Opacity="{Binding Opacity}">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Rank}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource Subtle}" TextAlignment="Center"/>
+                    <TextBlock Text="{Binding Count}" Style="{StaticResource Numeric}" FontSize="19" TextAlignment="Center"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <Canvas x:Name="Marks" Width="1600" Height="900"/>
+    </Canvas>
+  </Viewbox>
+</UserControl>

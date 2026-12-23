@@ -38,20 +38,34 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
         additionalProperties = false
     };
 
+    public async Task<bool> BidAsync(string[] hand, int[] prior, string? apiKey, TimeSpan budget, CancellationToken token)
+    {
+        const string prompt = "标准三人斗地主，当前由你决定是否争夺地主。hand 是本人 17 张牌，SJ 小王，BJ 大王。previous 按先后顺序表示其他人的选择，1 是争夺，0 是放弃。底牌未知，以获胜为目标。只返回 action_id，1 表示争夺，2 表示放弃。";
+        string input = JsonSerializer.Serialize(new { hand, previous = prior });
+        return await SendAsync(input,prompt,2,apiKey,budget,token).ConfigureAwait(false) == 1;
+    }
+
     public async Task<Decision> DecideAsync(DecisionRequest request, string? apiKey,
         TimeSpan budget, CancellationToken cancellationToken = default)
     {
         if (budget <= TimeSpan.Zero) throw new TimeoutException("没有剩余决策时间。");
         if (request.LegalMoves.Length == 0) throw new ArgumentException("缺少合法动作。", nameof(request));
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(budget);
-        var token = deadline.Token;
-        token.ThrowIfCancellationRequested();
 
         // Freeze the mapping before dispatch. Never index a newer hand with a previous reply.
         var moves = request.LegalMoves.Select((cards, i) => new { id = i + 1, cards = cards.ToArray() }).ToArray();
         var input = JsonSerializer.Serialize(new { request.Table, legalMoves = moves }, JsonSerializerOptions.Web);
-        using var message = BuildRequest(input);
+        var id = await SendAsync(input,Instructions,moves.Length,apiKey,budget,cancellationToken).ConfigureAwait(false);
+        return new Decision(request.Id, id, Array.AsReadOnly(moves[id - 1].cards));
+    }
+
+    private async Task<int> SendAsync(string input, string prompt, int count, string? apiKey, TimeSpan budget, CancellationToken cancellationToken)
+    {
+        if (budget <= TimeSpan.Zero) throw new TimeoutException("没有剩余决策时间。");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(budget);
+        var token = deadline.Token;
+        token.ThrowIfCancellationRequested();
+        using var message = BuildRequest(input,prompt);
         if (!string.IsNullOrWhiteSpace(apiKey))
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
 
@@ -62,9 +76,9 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
             using var body = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false));
             var output = protocol == CloudProtocol.ChatCompletions
                 ? ReadChat(body.RootElement) : ReadResponses(body.RootElement);
-            var id = ReadActionId(output, moves.Length);
+            var id = ReadActionId(output, count);
             token.ThrowIfCancellationRequested();
-            return new Decision(request.Id, id, Array.AsReadOnly(moves[id - 1].cards));
+            return id;
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -76,7 +90,7 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
         }
     }
 
-    private HttpRequestMessage BuildRequest(string input)
+    private HttpRequestMessage BuildRequest(string input, string prompt)
     {
         var path = protocol switch
         {
@@ -94,12 +108,12 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
             ? new
             {
                 model, stream = false, store = false,
-                messages = new[] { new { role = "system", content = Instructions }, new { role = "user", content = input } },
+                messages = new[] { new { role = "system", content = prompt }, new { role = "user", content = input } },
                 response_format = new { type = "json_schema", json_schema = new { name, strict = true, schema = Schema } }
             }
             : new
             {
-                model, stream = false, store = false, instructions = Instructions, input,
+                model, stream = false, store = false, instructions = prompt, input,
                 text = new { format = new { type = "json_schema", name, strict = true, schema = Schema } }
             };
         return new HttpRequestMessage(HttpMethod.Post, uri.Uri) { Content = JsonContent.Create(payload) };

@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "version": 2,
+  "buttonFields": ["observedAtSec", "passButton", "playLit", "raisedRanks"],
   "seatOrder": ["self", "left", "right"],
   "eventFields": ["observedAtSec", "seat", "ranksOrPass", "remainingAfter"],
   "games": [
@@ -7,6 +8,22 @@
       "id": "A",
       "video": "202612231549.mp4",
       "startSampleSec": 53,
+      "buttons": [
+        [53, "Absent", false, ""],
+        [59, "Absent", true, "554433"],
+        [73, "Absent", false, ""],
+        [74.75, "Absent", true, "QQQ4"],
+        [84, "Absent", false, ""],
+        [104, "Skip", true, "SJ"],
+        [113.7, "Absent", true, "8"],
+        [125, "Skip", false, ""],
+        [126, "Skip", true, "2"],
+        [126.2, "Skip", true, "22"],
+        [136, "Absent", false, ""],
+        [137.5, "Absent", true, "KK"],
+        [149, "Absent", false, ""],
+        [156.4, "Skip", false, ""]
+      ],
       "landlord": "self",
       "bottom": ["2", "BJ", "K"],
       "selfHandAtStart": ["BJ", "SJ", "2", "2", "A", "K", "K", "Q", "Q", "Q", "9", "8", "8", "5", "5", "4", "4", "4", "3", "3"],
@@ -44,6 +61,13 @@
       "id": "B1",
       "video": "QQ20261223-154028-HD.mp4",
       "startSampleSec": 38,
+      "buttons": [
+        [49.5, "Skip", false, ""],
+        [58, "Skip", false, ""],
+        [66, "NoMove", false, ""],
+        [73.6, "NoMove", false, ""],
+        [81, "NoMove", false, ""]
+      ],
       "landlord": "left",
       "bottom": ["5", "5", "2"],
       "selfHandAtStart": ["2", "A", "A", "J", "10", "10", "9", "9", "8", "8", "7", "7", "6", "5", "4", "4", "3"],

@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Diagnostics;
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Endfield.CardGame.Core;
+using Endfield.CardGame.Vision;
+using OpenCvSharp;
+
+namespace Endfield.CardGame;
+
+internal sealed record ScreenState(AssistantState? Table, BitmapSource? Picture, WindowGeometry Geometry,
+    TimeSpan At, TimeSpan Duration, string Source, string? Message = null, bool Ended = false);
+
+internal sealed class Session : IDisposable
+{
+    private readonly object _sync = new();
+    private readonly Assistant _assistant;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Recognizer _recognizer = new();
+    private readonly string? _path;
+    private readonly Task _worker;
+    private volatile Preferences _preferences;
+    private volatile ScreenState? _latest;
+    private volatile bool _hold, _disposed;
+    private long _seek = -1;
+    private long _sequence;
+    private int _inputEpoch;
+    private int _speed = 1;
+    private bool _arm;
+    private VersionKey? _logged, _recommended;
+    private string? _lastAlert;
+    private SeriesProgress? _lastRun;
+    private Stage? _lastStage;
+    private Entry? _entry;
+    private bool _wasPaused;
+    private bool _autoMode;
+    private TimeSpan _lastProblem;
+    public SeriesProgress? Series { get { lock (_sync) return _assistant.Series; } }
+    private MouseOutput? _mouse;
+    public GameWindow? Window { get; }
+    public bool IsReplay => Window == null;
+    public bool Holding => _hold;
+    public bool ArmPending { get { lock (_sync) return _arm; } }
+    public bool Paused { get { lock (_sync) return _assistant.Paused; } }
+    public bool Automatic { get { lock (_sync) return _assistant.Automatic || _arm; } }
+    public ScreenState? Latest => _latest;
+    public volatile bool Preview = true;
+    public int Speed { get => Volatile.Read(ref _speed); set => Volatile.Write(ref _speed, value); }
+
+    public Session(Decisions engine, Preferences settings, GameWindow? target, string? path)
+    {
+        Window = target;
+        _path = path;
+        _preferences = settings;
+        _assistant = new(engine, IsReplay);
+        _worker = Task.Run(Run);
+    }
+
+    public void SetOptions(Preferences prefs)
+    {
+        Interlocked.Increment(ref _inputEpoch);
+        lock (_sync)
+        {
+            if (prefs.AI != _preferences.AI || prefs.Layout != _preferences.Layout)
+            {
+                _arm = false;
+                _mouse = null;
+                _assistant.SetAutomatic(false);
+            }
+            _preferences = prefs;
+        }
+    }
+
+    public void AutomaticMode(bool enabled, int games = 0)
+    {
+        Interlocked.Increment(ref _inputEpoch);
+        lock (_sync)
+        {
+            _mouse = null;
+            _arm = enabled && Window is { Active: false };
+            if (games > 0 && enabled) _assistant.StartSeries(games);
+            else _assistant.SetAutomatic(enabled);
+            if (_arm) _assistant.Pause("切回游戏后开始自动操作");
+        }
+    }
+
+    public void Pause(string reason = "已暂停，请手动接管")
+    {
+        Interlocked.Increment(ref _inputEpoch);
+        lock (_sync)
+        {
+            _arm = false;
+            _mouse = null;
+            _assistant.Pause(reason);
+        }
+    }
+
+    public void Resume()
+    {
+        Interlocked.Increment(ref _inputEpoch);
+        lock (_sync)
+        {
+            if (_assistant.Automatic && Window is { Active: false })
+                _arm = true;
+            else _assistant.Resume();
+        }
+    }
+
+    public void Reset()
+    {
+        Interlocked.Increment(ref _inputEpoch);
+        lock (_sync)
+        {
+            _arm = false;
+            _mouse = null;
+            _assistant.Reset();
+            UpdateTable();
+        }
+    }
+
+    public Position? PriorCorrection { get { lock (_sync) return _assistant.Corrections.LastOrDefault(); } }
+
+    private void UpdateTable()
+    {
+        if (_latest is { Table: { } table } last) _latest = last with { Table = table with {
+            Position = _assistant.Position, Suggestion = null, Ready = false, Paused = _assistant.Paused,
+            Automatic = false, Alert = null, Status = _assistant.Paused ? "记录已修改" : "正在核对牌局" } };
+    }
+
+    public void Edit(VersionKey? expected, DealStart start, Turn[] turns)
+    {
+        Interlocked.Increment(ref _inputEpoch);
+        lock (_sync)
+        {
+            _arm = false;
+            _mouse = null;
+            if (_assistant.Position?.Version != expected) throw new InvalidOperationException("出牌记录已更新，请取消并重新更正。");
+            _assistant.Correct(start, turns);
+            UpdateTable();
+            if (_preferences.LogEnabled) Preferences.Log("correction", new
+            {
+                initial = start.Hand.ToString(), bottom = start.Bottom.ToString(), start.Landlord,
+                events = turns.Select(t => new { t.Seat, cards = t.Cards.ToString() })
+            });
+        }
+    }
+
+    public void Seek(TimeSpan at)
+    {
+        if (!IsReplay) return;
+        Interlocked.Exchange(ref _seek, Math.Max(0, at.Ticks));
+        _hold = false;
+    }
+    public void Hold(bool hold) => _hold = hold;
+
+    private async Task Run()
+    {
+        try
+        {
+            if (Window == null) await Replay(_stop.Token);
+            else await Live(Window, _stop.Token);
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Pause();
+            var error = (IsReplay ? "无法读取录像" : "窗口采集中断") + " / " + ex.Message;
+            _latest = new(null, null, default, default, default, "", error, true);
+            if (_preferences.LogEnabled) Preferences.Log("error", new { type = ex.GetType().Name, ex.HResult, reason = !IsReplay && ex is IOException ? ex.Message : null });
+        }
+        finally
+        {
+            lock (_sync) _assistant.Dispose();
+        }
+    }
+
+    private IWindowCapture Open(GameWindow window)
+    {
+        if (_preferences.UseScreen) return new ScreenCapture(window);
+        try { return new WindowCapture(window); }
+        catch (Exception ex)
+        {
+            if (_preferences.LogEnabled) Preferences.Log("fallback", ex.HResult);
+            return new ScreenCapture(window);
+        }
+    }
+
+    private async Task Live(GameWindow window, CancellationToken token)
+    {
+        using var source = Open(window);
+        var timer = Stopwatch.StartNew();
+        var last = TimeSpan.Zero;
+        var geometry = default(WindowGeometry);
+        var privilege = window.InputPrivilegeMismatch;
+        var lastPreview = TimeSpan.FromSeconds(-1);
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var tick = timer.Elapsed;
+            if (!GameWindow.Exists(window.Handle)) throw new IOException("目标窗口已关闭。");
+            if (!window.Active && Automatic && !ArmPending && !Paused) Pause("游戏失焦，已暂停");
+            using var shot = await source.ReadAsync();
+            if (shot == null || shot.Timestamp <= last)
+            {
+                if (timer.Elapsed - lastPreview > TimeSpan.FromSeconds(1.4))
+                {
+                    if (Automatic && !Paused && !ArmPending) Pause("未收到新的游戏画面");
+                    _latest = new(null,null,default,tick,default,source.Name,
+                        window.Active ? "未收到新帧，请检查窗口模式或更换采集方式" : "等待游戏窗口回到前台");
+                }
+                await Task.Delay(25, token);
+                continue;
+            }
+            last = shot.Timestamp;
+            lastPreview = tick;
+            if (geometry != shot.Geometry)
+            {
+                if (geometry.IsValid) Pause("窗口位置或缩放改变，请核对后恢复");
+                geometry = shot.Geometry;
+            }
+            var epoch = Volatile.Read(ref _inputEpoch);
+            var config = _preferences;
+            var frame = _recognizer.Read(shot.Image, ++_sequence, tick, config.Layout);
+            bool Fresh() => Stopwatch.GetElapsedTime(0) - shot.Timestamp < TimeSpan.FromMilliseconds(350);
+            bool Active() => epoch == Volatile.Read(ref _inputEpoch) && !_disposed && window.Active && Fresh() && config == _preferences && !token.IsCancellationRequested;
+            string? Send(ClickIntent intent)
+            {
+                if (privilege) return "系统权限不同，无法发送输入";
+                _mouse ??= new MouseOutput(window, geometry);
+                var error = _mouse.Click(intent, Active);
+                if (_preferences.LogEnabled) Preferences.Log("input", new { frame.Frame, kind = intent.Kind.ToString(), intent.Rank, error });
+                return error;
+            }
+
+            AssistantState state;
+            lock (_sync)
+            {
+                if (_disposed || config != _preferences || epoch != Volatile.Read(ref _inputEpoch)) continue;
+                if (_arm && Active())
+                {
+                    _arm = false;
+                    _assistant.Resume();
+                }
+                state = _assistant.Observe(frame, config.AI, Active(), Send);
+                if (!_assistant.HasTransaction) _mouse = null;
+            }
+            Log(state);
+            _latest = new(state, Preview ? Thumbnail(shot.Image) : null, geometry, tick, default, source.Name,
+                !Fresh() ? "画面延迟过高" : privilege ? "窗口权限不同，当前只可提示" : null);
+            var rest = TimeSpan.FromMilliseconds(78) - (timer.Elapsed - tick);
+            if (rest > TimeSpan.Zero) await Task.Delay(rest, token);
+        }
+    }
+
+    private async Task Replay(CancellationToken token)
+    {
+        using var reader = new VideoReader(_path!);
+        var interval = TimeSpan.FromSeconds(1.0 / 12);
+        var next = TimeSpan.Zero;
+        var goal = TimeSpan.Zero;
+        var timer = Stopwatch.StartNew();
+        var lastPublished = TimeSpan.Zero;
+        var eof = false;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            long seek = Interlocked.Exchange(ref _seek, -1);
+            if (seek >= 0)
+            {
+                goal = TimeSpan.FromTicks(seek);
+                if (goal < next || eof)
+                {
+                    reader.Seek(TimeSpan.Zero);
+                    next = TimeSpan.Zero;
+                    Reset();
+                }
+                eof = false;
+            }
+            if (_hold || eof) { await Task.Delay(40,token); continue; }
+            var begin = timer.Elapsed;
+            using var image = reader.Read(next, token);
+            if (image == null)
+            {
+                eof = true;
+                _hold = true;
+                _latest = _latest is { } last ? last with { Ended = true, Message = "回放结束" } :
+                    new(null,null,default,default,reader.Duration,"录像回放","未读到视频帧",true);
+                continue;
+            }
+            bool seeking = next < goal;
+            var config = _preferences;
+            var frame = _recognizer.Read(image, ++_sequence, reader.Time, config.Layout);
+            AssistantState state;
+            lock (_sync)
+            {
+                if (_disposed) return;
+                state = _assistant.Observe(frame, config.AI, false, null, seeking);
+            }
+            Log(state);
+            next += interval;
+            if (seeking && timer.Elapsed - lastPublished < TimeSpan.FromMilliseconds(160)) continue;
+            _latest = new(state, Thumbnail(image), default, reader.Time, reader.Duration, "录像回放",
+                seeking ? $"正在重建记录  {reader.Time:mm\\:ss} / {goal:mm\\:ss}" : null);
+            lastPublished = timer.Elapsed;
+            var remain = interval / Speed - (timer.Elapsed - begin);
+            if (!seeking && remain > TimeSpan.Zero) await Task.Delay(remain, token);
+        }
+    }
+
+    private void Log(AssistantState state)
+    {
+        if (!_preferences.LogEnabled) return;
+        var p = state.Position;
+        if (p != null && p.Version != _logged)
+        {
+            _logged = p.Version;
+            var turn = p.History.LastOrDefault();
+            Preferences.Log("position", new
+            {
+                replay = IsReplay, p.Version, p.Landlord, p.Full, p.Counts, p.Won, p.Active,
+                hand = p.Hand.ToString(), bottom = p.Start.Bottom.ToString(), turn?.Number,
+                turn?.Seat, cards = turn?.Cards.ToString(), time = state.Frame.Time.TotalSeconds, turn?.Source
+            });
+        }
+        if (state.Suggestion is { } s && _recommended != s.Version)
+        {
+            _recommended = s.Version;
+            Preferences.Log("decision", new { s.Version, cards = s.Move.Cards.ToString(), ms = s.Elapsed.TotalMilliseconds });
+        }
+        var f = state.Frame;
+        bool changed = _wasPaused != state.Paused || _autoMode != state.Automatic || _lastRun != state.Series;
+        if (changed || !IsReplay && (_entry != f.Entry || _lastStage != f.Stage))
+        {
+            _entry = f.Entry;
+            _lastStage = f.Stage;
+            _wasPaused = state.Paused;
+            _autoMode = state.Automatic;
+            _lastRun = state.Series;
+            Preferences.Log("state",new { replay = IsReplay, f.Frame, stage = f.Stage.ToString(), entry = f.Entry.ToString(),
+                state.Automatic, state.Paused, state.Series, state.Status });
+        }
+        if (state.Alert != _lastAlert || changed || state.Alert != null && f.Time - _lastProblem > TimeSpan.FromSeconds(2))
+        {
+            _lastAlert = state.Alert;
+            _lastProblem = f.Time;
+            if (state.Alert != null) Preferences.Log(state.Paused ? "pause" : "observation", new
+            {
+                replay = IsReplay, f.Frame, state.Alert, state.Status, f.Clock, f.Seconds, f.Counts, hand = f.Hand?.ToString(),
+                selected = f.Selected.ToString(), desk = f.Desks.Select(d=>d.ToString()), f.PlayVisible, f.PlayLit,
+                pass = f.Pass.ToString(), expected = p?.Counts, p?.Active, target = p?.ToBeat.ToString()
+            });
+        }
+    }
+
+    private static BitmapSource Thumbnail(Mat frame)
+    {
+        int width = Math.Min(960,frame.Width);
+        using var small = frame.Resize(new Size(width, Math.Max(1, width * frame.Height / frame.Width)));
+        var bitmap = BitmapSource.Create(small.Width, small.Height, 96, 96, PixelFormats.Bgr24, null,
+            small.Data, checked((int)(small.Step() * small.Height)), (int)small.Step());
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _stop.Cancel();
+        lock (_sync) _assistant.Pause();
+        _ = _worker.ContinueWith(_ => _stop.Dispose(), TaskScheduler.Default);
+    }
+}

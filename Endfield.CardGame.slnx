@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Endfield.CardGame.Cloud/Endfield.CardGame.Cloud.csproj" />
+    <Project Path="src/Endfield.CardGame.Core/Endfield.CardGame.Core.csproj" />
+    <Project Path="src/Endfield.CardGame.Vision/Endfield.CardGame.Vision.csproj" />
+    <Project Path="src/Endfield.CardGame/Endfield.CardGame.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Endfield.CardGame.Cloud.Tests/Endfield.CardGame.Cloud.Tests.csproj" />
+    <Project Path="tests/Endfield.CardGame.Tests/Endfield.CardGame.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ReplayCheck/ReplayCheck.csproj" />
+  </Folder>
+</Solution>
