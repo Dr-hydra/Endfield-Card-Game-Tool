@@ -1,30 +1,78 @@
 # 环带斗牌助手
 
-Windows x64 上的独立 WPF 悬浮助手。使用窗口画面识别环带斗牌、记录公开行动、推荐出牌。0.2.2 支持自动叫抢、单局自动、指定局数连打和录像回放。默认仅提示。
+《明日方舟：终末地》环带斗牌的 Windows 悬浮助手。通过游戏窗口画面识别手牌和公开出牌，在牌桌上显示建议、余牌和最近行动。默认仅提示，支持本地离线推理。
 
-## 使用
+[最新版本](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/latest) · [快速开始](#快速开始) · [常见问题](#常见问题) · [反馈问题](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/issues) · [构建与验证](#构建与验证)
 
-1. 安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 和 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。安装器及免安装目录均已包含模型和推理库。建议使用 16∶9 无边框窗口。启动 `Endfield.CardGame.exe` 时会请求管理员权限。
-2. 进入活动主页，选择 Endfield。点击“连接游戏”后可只读观察，也可直接填入局数并点“开始连打”，然后切回游戏。每次输入都会移动系统鼠标。请在允许使用助手的场景中使用。
-3. “开启本局自动”处理本人身份争夺、选牌、核对、出牌和过牌，不主动进入匹配。“开始连打”还会选择环带斗牌并进入匹配，结算后按剩余局数续局。进行中的对局计入，已在结算页的上一局不计。手动提前离场会暂停，不计作完成。
-4. 悬浮条可拖动、折叠、暂停、恢复或切回仅提示。切出游戏会暂停自动输入。更正记录、重置或修改识别区域后，重新确认自动模式。窗口关闭后请刷新列表并重新连接。
-5. “打开录像”使用 Windows 媒体解码器，只读播放，可拖动进度条重建历史。记录页可从开局重新校验每一手。校准页支持局部框选，单独保存。日志位于 `%LOCALAPPDATA%\Dr-hydra\EndfieldCardGame`，可在设置中关闭。
+## 下载 v0.2.2
 
-在设置页调整“出牌随机延迟”。默认每个本人回合在首次选牌或过牌前等待 500–1500 毫秒。两项都填 0 可关闭。倒计时紧张时缩短或跳过等待。等待期间仍然检查牌面、暂停和手动接管。
+| Windows x64 | 大小 | 如何启动 |
+| --- | ---: | --- |
+| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.2/Endfield-Card-Game-Tool-0.2.2-win-x64.exe)** | 39.16 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」。 |
+| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.2/Endfield-Card-Game-Tool-0.2.2-portable.zip)** | 52.46 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models` 文件夹和所有 DLL。 |
 
-选择三人模式和叫抢后，助手会尝试把光标移出按钮。只有原按钮仍显示、画面稳定且窗口仍在前台时才会补点，最多两次。叫抢还要求本人手牌和对方选择不变、倒计时继续下降，沿用同一次 AI 结果。开始匹配、再来一局和正式出牌均不自动重发。日志的 `Attempt` 表示第几次尝试，`Parked` 表示是否已发出移开光标的操作。
+两种版本功能相同，均含 HyperDou-Net 1.0 和 CPU 推理库。GitHub 发布页中的 `Source code` 仅供开发者构建。
 
-“关于”页提供本项目地址、问题反馈、作者主页、交流群、赞助方式和免责声明。赞助自愿。
+- **运行环境**　Windows 10 版本 2004 或更高版本、Windows 11，x64。缺少依赖时请安装 [.NET 10 桌面运行时 x64](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 和 [Microsoft Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。
+- **启动权限**　助手启动时会请求管理员权限，以便向同样以管理员身份运行的游戏发送鼠标输入。当前发布包未做代码签名，请从本仓库下载。
+- **更新**　先退出旧版。安装版可覆盖安装，绿色版建议解压到新目录。两种版本共用当前 Windows 用户的设置。
 
-双排顺子、连对和飞机按上下两排合并识别，再用减牌张数核对。若没读全，状态栏显示具体座位和减牌张数。已经过余数核验的牌型，不会因后续帧少读一张而改判。日志中的 `rows` 为合并结果的两排点数，`candidateRows` 是出现矛盾时的识别候选，不保存原图。
+## 快速开始
 
-本地 AI 使用 HyperDou-Net 1.0，CPU 离线推理。将模型的叫分动作映射到争夺或放弃。对局信息缺失时，会在可核实的本人回合重新同步，未知点数显示问号，推荐质量可能下降。无法核对时保持等待。手动选牌、焦点变化和输入无反馈等情况需要接管。
+1. 打开游戏并进入活动主页，建议使用 **16∶9 无边框窗口**。首次使用可先在训练模式核对识别结果。
+2. 启动助手，在「对局」页选择 `Endfield`，点击「连接游戏」。切回游戏即可看到悬浮层。
+3. 按需选择操作方式。自动模式会移动系统鼠标，想自己操作时，先点悬浮条的「暂停」。
 
-云端使用用户配置的 Chat Completions 或 Responses 服务，要求严格 JSON Schema。先用设置页的虚构牌局测试兼容性。只发送决策所需的本人手牌、公开信息和候选动作，不发送截图。建议使用受信任的 HTTPS 地址。密钥按地址保存在 Windows 凭据管理器。云端失败时不会自动切换成本地。
+| 你想做什么 | 操作 |
+| --- | --- |
+| 只看建议 | 保持「仅提示」。黄色标记指向推荐牌，左右面板显示出牌记录和余牌统计。 |
+| 自动打完当前局 | 点击「开启本局自动」。助手会处理叫抢、逐张选牌、核对、出牌和过牌，结算后停止。 |
+| 连续打几局 | 在「局数」填入正整数，点「开始连打」，然后切回游戏。助手会选择三人环带斗牌、匹配并在结算后续局，达到局数后停止。 |
+| 复盘本地录像 | 点「打开录像」。可以暂停、倍速、拖动进度和查看叠加层。回放不会发送鼠标输入。 |
 
-## 构建
+连打开始时，正在进行的一局计入总数，已停留在结算页的上一局不计。中途离场会暂停，该局不计作完成。切出游戏也会暂停自动操作，切回后可在悬浮条上恢复。
 
-需要 Windows x64、.NET 10 SDK、PowerShell 7。构建安装器使用 Inno Setup 6。只有从原始权重导出时需要 Python，以下使用 Python 3.12。权重和上游模型定义按固定版本下载至本地 `artifacts`。已有转换件可放在 `artifacts/Models/hyperdou.onnx`。
+![环带斗牌助手对局页，包含游戏窗口选择、录像入口、局数、决策和牌桌概览](docs/main-window.png)
+
+## 决策与隐私
+
+- **本地 AI**　默认使用 HyperDou-Net 1.0，在 CPU 上离线运行，无需配置密钥。叫抢使用模型的叫分结果，映射为争夺或放弃。
+- **云端 AI**　在「设置」填写接口地址、协议、模型名和密钥。支持 Chat Completions 和 Responses，服务须支持严格 JSON Schema。可用虚构牌局测试兼容性。云端失败时会暂停，不会自动切换模型。
+- **数据范围**　云端仅接收决策需要的手牌、公开局面和候选动作，不上传画面、昵称或 UID。密钥按服务地址保存在 Windows 凭据管理器。使用前请核对服务商的数据政策与费用。
+- **出牌节奏**　每个本人回合在首次选牌或过牌前随机等待 500–1500 毫秒。可在设置中修改范围，两项都填 0 即可关闭。倒计时紧张时会缩短或跳过等待。
+
+## 常见问题
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 找不到游戏窗口或看不到悬浮层 | 刷新窗口列表后重新连接，确认游戏在前台。独占全屏下可尝试无边框窗口。窗口采集不可用时，可在设置里改用可见区域截屏。 |
+| 提示「桌面牌未读全」 | 等待出牌动画结束。若持续出现，先手动接管，再到「画面校准」框选整幅牌桌、排除黑边，按需微调出牌区。 |
+| 余牌显示问号 | 中途接入或漏读后，先前的点数分布无法确认。助手会在局面可核实时继续。也可到「牌局记录」补齐开局手牌和行动。 |
+| 自动操作暂停 | 检查焦点、遮挡、倒计时和实际抬起的牌。核对后点「恢复」。选择三人模式和叫抢最多补点两次，开始匹配、再来一局和正式出牌不会重复提交。 |
+
+### 反馈问题
+
+请在 [Issues](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/issues) 附上助手版本、窗口分辨率、系统缩放、出错时间和复现步骤。可从 `%LOCALAPPDATA%\Dr-hydra\EndfieldCardGame` 下的 `session-日期.jsonl` 截取对应时间段。日志包含手牌和行动，请先检查内容并隐去个人信息，不要提交密钥。日志记录可在设置中关闭。
+
+<details>
+<summary>如何读日志</summary>
+
+- `position` 表示已确认的牌局变化。双排顺子、连对和飞机会合并识别，再按减牌张数核对。`rows` 记录读到的两排点数。
+- `observation` 表示临时识别问题，`candidateRows` 是未确认的点数候选。`pause` 表示助手已暂停。
+- `input` 表示输入尝试。`Attempt` 为尝试次数，`Parked` 表示是否已发出移开光标的操作。是否成功出牌要看后续的画面确认。
+
+</details>
+
+## 构建与验证
+
+[规格书](Skydive/斗地主悬浮助手规格书-v2.md) · [回放标注](Skydive/斗地主回放标注.json) · [第三方组件与模型来源](THIRD-PARTY.md)
+
+v0.2.2 通过 103 项自动化测试。两个完整录像样本共 41 次行动，已核对座位、牌面和余数。另有两段中途离场录像和一段重复录制。录像和模拟输入无法覆盖所有实机环境，画面遮挡、非标准宽高比和游戏更新仍可能造成误识别。
+
+<details>
+<summary>从源码构建 Windows x64 版本</summary>
+
+使用 .NET 10 SDK 和 PowerShell 7。构建安装器还需要 Inno Setup 6。仅从原始权重转换模型时需要 Python，以下以 Python 3.12 为例。若已有转换好的模型，放在 `artifacts/Models/hyperdou.onnx`，可跳过 Python 和模型准备步骤。
 
 ```powershell
 python -m venv artifacts/build-env
@@ -36,13 +84,14 @@ dotnet test Endfield.CardGame.slnx -c Release
 ./tools/Publish.ps1 -Versioned
 ```
 
-只需免安装目录可加 `-DirectoryOnly`。安装器输出到 `artifacts/installer/`，目录版位于 `artifacts/portable-0.2.2/`。如需比较 DouZero-WP，使用 `PrepareModels.ps1 -IncludeBaseline`，三份对照权重不会进入发布包。
+安装器生成在 `artifacts/installer/`，绿色版目录为 `artifacts/portable-0.2.2/`。只需要绿色版目录时可加 `-DirectoryOnly`。使用 `PrepareModels.ps1 -IncludeBaseline` 可额外下载 DouZero-WP 作开发对照，其权重不进入发布包。
 
-## 验证
+</details>
 
-[规格与验收场景](Skydive/斗地主悬浮助手规格书-v2.md) · [录像标注](Skydive/斗地主回放标注.json) · [第三方声明](THIRD-PARTY.md)
+<details>
+<summary>用本地录像复核识别与决策</summary>
 
-开发者可使用本地原始录像运行以下命令。识别及跟踪完成后才读取标注。`--simulate` 对真实观测运行叫抢、导航和本人回合的内存模拟，不发送系统输入。
+原始录像不随仓库分发。以下命令先根据画面独立识别并跟踪，再与标注核对。`--simulate` 在内存中模拟导航、叫抢和本人出牌，不发送系统输入。
 
 ```powershell
 $labels = "Skydive/斗地主回放标注.json"
@@ -50,6 +99,14 @@ dotnet run -c Release --project tools/ReplayCheck -- verify 202612231549.mp4 12 
 dotnet run -c Release --project tools/ReplayCheck -- verify QQ20261223-154028-HD.mp4 12 0 $labels B1 _ _ A --simulate artifacts/Models
 ```
 
-两个独立完整样本共 41 次行动，另有两段提前离场和一段重叠录像。离线核对了局面、牌面和余数。旧版实机日志已有逐张选牌、提交和过牌的画面反馈。0.2 新增导航、连打和故障恢复以离线模拟为主，未完成多局实机验收。不同游戏版本、画面遮挡、非标准宽高比、独占全屏和云端服务延迟仍可能影响识别及输入。
+</details>
 
-Copyright © 2026 Dr-hydra。自有代码采用 [AGPL-3.0-only](LICENSE)。第三方组件和权重保留各自的许可。原始录像和用户数据不在仓库中。
+## 交流与许可
+
+作者 [Dr-hydra](https://github.com/Dr-hydra) · [B 站](https://space.bilibili.com/441133155) · [小黑盒](https://www.xiaoheihe.cn/app/user/profile/38080236) · QQ 群 `851586605` · [Discord](https://discord.gg/F49akXaxy8)
+
+赞助完全自愿，可通过应用「关于」页、[爱发电](https://afdian.com/u/e9a7e6ac6fa411ed980752540025c377)、[PayPal](https://paypal.me/hydra405) 或 [Ko-fi](https://ko-fi.com/hydra405) 支持开发。
+
+本项目为独立的非官方工具，与游戏开发商及发行商无关。请遵守游戏规则和服务条款，自行评估自动操作、误识别和账号限制等风险。作者不保证识别准确率、胜率或账号安全。
+
+Copyright © 2026 Dr-hydra。自有代码采用 [AGPL-3.0-only](LICENSE)，第三方组件与权重保留各自许可。
