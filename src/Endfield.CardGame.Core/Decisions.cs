@@ -4,8 +4,18 @@ using System.Diagnostics;
 
 namespace Endfield.CardGame.Core;
 
-public sealed record CloudOptions(string Endpoint, string Model, CloudProtocol Protocol, int TimeoutMs = 5000);
-public sealed record DecisionOptions(bool Cloud, CloudOptions Remote, double ReserveSeconds = 2);
+public sealed record CloudOptions(string Endpoint, string Model, CloudProtocol Protocol, int TimeoutMs = 3500);
+public sealed record DecisionOptions(bool Cloud, CloudOptions Remote, double ReserveSeconds = 2)
+{
+    public int MinDelayMs { get; init; } = 500;
+    public int MaxDelayMs { get; init; } = 1500;
+
+    public int SampleDelay()
+    {
+        int min = Math.Max(0,MinDelayMs), max = Math.Max(min,MaxDelayMs);
+        return (int)Random.Shared.NextInt64(min,(long)max+1);
+    }
+}
 
 public sealed class Decisions(string modelFolder, HttpClient http, Func<CloudOptions, string?> credential) : IDisposable
 {

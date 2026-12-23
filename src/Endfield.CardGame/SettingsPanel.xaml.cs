@@ -26,6 +26,8 @@ public partial class SettingsPanel : UserControl
         Protocol.SelectedIndex = (int)ai.Remote.Protocol;
         Timeout.Text = ai.Remote.TimeoutMs.ToString();
         Reserve.Text = ai.ReserveSeconds.ToString("0.##");
+        DelayMin.Text = ai.MinDelayMs.ToString();
+        DelayMax.Text = ai.MaxDelayMs.ToString();
         Secret.Password = KeyStore.Read(ai.Remote) ?? "";
         OpacityLevel.Value = p.Opacity;
         Theme.SelectedIndex = p.Dark ? 0 : 1;
@@ -75,14 +77,17 @@ public partial class SettingsPanel : UserControl
         bool cloud = Source.SelectedIndex == 1;
         if (!double.TryParse(Reserve.Text, out var seconds) || !double.IsFinite(seconds) || seconds < 0)
             throw new FormatException("安全余量应为非负秒数。");
-        if (!cloud) return Host.Config.AI with { Cloud = false, ReserveSeconds = seconds };
+        if (!int.TryParse(DelayMin.Text,out var min) || !int.TryParse(DelayMax.Text,out var max) || min < 0 || max < min)
+            throw new FormatException("延迟范围请填非负整数毫秒，下限不能大于上限。");
+        var settings = Host.Config.AI with { Cloud = cloud, ReserveSeconds = seconds, MinDelayMs = min, MaxDelayMs = max };
+        if (!cloud) return settings;
         if (!int.TryParse(Timeout.Text, out var timeout) || timeout <= 0)
             throw new FormatException("云端超时应为正整数毫秒。");
         if (!Uri.TryCreate(Endpoint.Text.Trim(), UriKind.Absolute, out var uri) ||
             uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
             throw new FormatException("请填写 HTTP 或 HTTPS 服务地址，勿在地址内放入凭据或查询参数。");
         if (Model.Text.Trim().Length == 0) throw new FormatException("请填写模型名称。");
-        return new(true, new(Endpoint.Text.Trim(), Model.Text.Trim(), (CloudProtocol)Protocol.SelectedIndex, timeout), seconds);
+        return settings with { Remote = new(Endpoint.Text.Trim(), Model.Text.Trim(), (CloudProtocol)Protocol.SelectedIndex, timeout) };
     }
 
     private void Save(object sender, RoutedEventArgs e)

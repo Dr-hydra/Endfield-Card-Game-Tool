@@ -263,7 +263,7 @@ public sealed class AssistantTests
     [Theory]
     [InlineData(1, CommandKind.Bid)]
     [InlineData(2, CommandKind.Decline)]
-    public async Task BidRequiresOwnPromptAndNeverRepeats(int id, CommandKind choice)
+    public async Task BidRequiresOwnPromptAndDoesNotRepeatOnFrozenClock(int id, CommandKind choice)
     {
         var service = new Service((body,token) =>
         {
@@ -320,5 +320,128 @@ public sealed class AssistantTests
         Assert.Equal(game.Current.Hand,t.Current.Hand);
         Assert.Equal(Cards.Parse("6"),t.Current.ToBeat);
         Assert.Equal(game.Current.Counts,t.Current.Counts);
+    }
+    [Fact]
+    public void ModeSelectionWaitsForAnimationAndRetriesOnlyAnUnchangedScreen()
+    {
+        using var http = new HttpClient();
+        using var engine = new Decisions("missing",http,_=>null);
+        using var flow = new Assistant(engine,false);
+        flow.StartSeries(3);
+        var steps = new List<(ClickIntent Action,int At)>();
+        int ms = 0;
+        void Show(Entry menu, int samples)
+        {
+            for (int i=0;i<samples;i++)
+            {
+                ms += 80;
+                var o = new Observation(ms,TimeSpan.FromMilliseconds(ms),Stage.Lobby)
+                    {Entry=menu,EntryPoint=new(.85,.615)};
+                flow.Observe(o,Local,true,intent=>
+                {
+                    steps.Add((intent,ms));
+                    return steps.Count == 1 ? "未按下鼠标" : null;
+                });
+            }
+        }
+        Show(Entry.ChooseMode,5);
+        Assert.Empty(steps);
+        Show(Entry.ChooseMode,1);
+        Assert.True(flow.Paused);
+        flow.Resume();
+        Show(Entry.ChooseMode,6);
+        Assert.Equal(2,steps.Count);
+        Assert.Equal(1,steps[1].Action.Attempt);
+        Show(Entry.ChooseMode,7);
+        Assert.Equal(3,steps.Count);
+        Assert.Equal(2,steps[2].Action.Attempt);
+        Assert.NotEqual(steps[1].Action.Point,steps[2].Action.Point);
+        Show(Entry.Match,8);
+        Show(Entry.Matching,34);
+        Assert.Equal(4,steps.Count);
+        Assert.Equal(CommandKind.Match,steps[3].Action.Kind);
+        Assert.False(flow.Paused);
+        Show(Entry.Home,6);
+        int start = ms;
+        Show(Entry.ChooseMode,40);
+        Assert.True(flow.Paused);
+        Assert.Equal([1,2,3],steps.Where(s=>s.At>start).Select(s=>s.Action.Attempt));
+        Assert.InRange(steps.Last().At - start,1500,1850);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnconfirmedBidUsesTheSameDecisionAndStopsAfterThreeAttempts(bool accepted)
+    {
+        var service = new Service((_,_)=>Task.FromResult(1));
+        using var http = new HttpClient(service);
+        using var engine = new Decisions("missing",http,_=>null);
+        using var flow = new Assistant(engine,false);
+        flow.SetAutomatic(true);
+        var hand = Cards.Parse("SJ222AK109988877653");
+        List<ClickIntent> clicks = [];
+        for (int ms=0;ms<4400;ms+=80)
+        {
+            bool responded = accepted && clicks.Count == 2;
+            var o = new Observation(ms+1,TimeSpan.FromMilliseconds(ms),Stage.Bidding)
+            {
+                Hand=hand, Counts=new(17,17,17), Bid=responded ? null : new(hand,-1,-1),
+                Clock=responded ? Seat.Left : Seat.Self, Seconds=13-ms/1000,
+                PlayPoint=new(.854,.91),PassPoint=new(.15,.91)
+            };
+            var state = flow.Observe(o,Remote,true,c=>{clicks.Add(c);return null;});
+            if (state.Busy) await Task.Delay(3);
+        }
+        Assert.Equal(1,service.Calls);
+        Assert.All(clicks,c=>Assert.Equal(CommandKind.Bid,c.Kind));
+        Assert.Equal(Enumerable.Range(1,accepted ? 2 : 3),clicks.Select(c=>c.Attempt));
+        Assert.Equal(!accepted,flow.Paused);
+    }
+
+    [Theory]
+    [InlineData("wait")]
+    [InlineData("urgent")]
+    [InlineData("cancel")]
+    [InlineData("manual")]
+    public async Task DelayIsSampledOnceAndRemainsInterruptible(string mode)
+    {
+        var service = new Service((_,_)=>Task.FromResult(1));
+        using var http = new HttpClient(service);
+        using var engine = new Decisions("missing",http,_=>null);
+        using var flow = new Assistant(engine,false);
+        flow.SetAutomatic(true);
+        var p=DealTests.Sample().Current;
+        int clicks=0, frame=0;
+        var options=Remote with { MinDelayMs=680,MaxDelayMs=970 };
+        AssistantState Observe(int seconds=18,Cards selected=default) =>
+            flow.Observe(See(p,++frame,selected) with { Seconds=seconds },options,true,c=>{clicks++;return null;});
+        var s=Observe();
+        while(s.Suggestion == null && frame<200) { s=Observe(); if (s.Busy) await Task.Delay(2); }
+        Assert.NotNull(s.Suggestion);
+        Assert.InRange(s.DelayMs,680,970);
+        Assert.Equal(0,clicks);
+        if (mode=="cancel") flow.Pause();
+        if (mode=="manual") Observe(18,Cards.Parse("Q"));
+        if (mode=="urgent")
+        {
+            // The normal decision was already made. A new timer observation
+            // removes the discretionary wait, without removing the safety reserve.
+            Observe(4);
+            Assert.Equal(1,clicks);
+            return;
+        }
+        int i=0;
+        while (clicks==0 && i++<16)
+        {
+            var now=Observe();
+            if (mode=="wait") Assert.Equal(s.DelayMs,now.DelayMs);
+        }
+        if (mode=="wait")
+        {
+            Assert.Equal(1,clicks);
+            Assert.InRange(i*90,s.DelayMs,s.DelayMs+89);
+        }
+        else { Assert.True(flow.Paused); Assert.Equal(0,clicks); }
     }
 }

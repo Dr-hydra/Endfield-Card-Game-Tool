@@ -11,7 +11,15 @@ public sealed record SeriesProgress(int Finished, int Total)
 internal sealed class MatchRun(int count)
 {
     private Entry _sent;
-    private TimeSpan _sentAt;
+    private TimeSpan _sentAt, _appeared;
+    private int _attempt;
+    public bool WaitingForChoice => _sent == Entry.ChooseMode && _last?.Entry == _sent;
+    public void Sent(Observation frame, ClickIntent intent)
+    {
+        _sent = frame.Entry;
+        _sentAt = frame.Time;
+        _attempt = intent.Attempt;
+    }
     private Observation? _last;
     private int _stable;
     private bool _playing, _settled;
@@ -30,6 +38,7 @@ internal sealed class MatchRun(int count)
         if (Progress.Complete || _last != null && frame.Frame <= _last.Frame) return null;
         bool same = _last != null && _last.Entry == frame.Entry && _last.Stage == frame.Stage &&
             frame.Time > _last.Time && (frame.Time - _last.Time).TotalSeconds < .6;
+        if (!same) _appeared = frame.Time;
         _stable = same ? _stable+1 : 1;
         _last = frame;
         if (frame.Stage == Stage.Bidding && _stable >= 2)
@@ -57,9 +66,21 @@ internal sealed class MatchRun(int count)
             _playing = false;
             return null;
         }
+        // Menu transitions can show a selectable-looking card before the
+        // game starts accepting input. Use video time, not a frame count alone.
+        var dwell = frame.Entry switch { Entry.ChooseMode => 340, Entry.Home => 320, _ => 145 };
+        if ((frame.Time - _appeared).TotalMilliseconds < dwell) return null;
         if (_sent == frame.Entry)
         {
-            if (frame.Time - _sentAt > TimeSpan.FromSeconds(5)) Warning = "页面未切换，请检查匹配状态后恢复";
+            double elapsed = (frame.Time - _sentAt).TotalMilliseconds;
+            if (_sent == Entry.ChooseMode)
+            {
+                if (elapsed < (_attempt switch { 1 => 520, 2 => 680, _ => 850 })) return null;
+                if (_attempt < 3)
+                    return ClickIntent.Prompt(CommandKind.ChooseCards,frame.EntryPoint,_attempt+1);
+                Warning = "三次选择环带斗牌后仍在四人模式，请确认页面后恢复";
+            }
+            else if (elapsed > 2400) Warning = "页面未切换，请检查匹配状态后恢复";
             return null;
         }
         var kind = frame.Entry switch
@@ -68,8 +89,6 @@ internal sealed class MatchRun(int count)
             Entry.Match => CommandKind.Match, Entry.Again => CommandKind.Again,
             _ => throw new InvalidOperationException()
         };
-        _sent = frame.Entry;
-        _sentAt = frame.Time;
         return new(kind,frame.EntryPoint);
     }
 }

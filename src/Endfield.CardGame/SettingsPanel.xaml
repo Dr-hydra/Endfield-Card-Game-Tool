@@ -5,34 +5,34 @@
     <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="66"/></Grid.RowDefinitions>
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="19"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <Border Style="{StaticResource Sheet}">
+      <Border Style="{StaticResource Sheet}" Padding="24,17">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,0,7,0">
             <TextBlock Style="{StaticResource En}" Text="//  D E C I S I O N   E N G I N E"/>
-            <TextBlock Style="{StaticResource Heading}" Text="出牌决策" Margin="0,4,0,12"/>
-            <ComboBox x:Name="Source" SelectionChanged="SourceChanged" Margin="0,0,0,11">
+            <TextBlock Style="{StaticResource Heading}" Text="出牌决策" Margin="0,4,0,9"/>
+            <ComboBox x:Name="Source" SelectionChanged="SourceChanged" Margin="0,0,0,7">
               <ComboBoxItem>本地　/　HyperDou-Net 1.0 · CPU</ComboBoxItem>
               <ComboBoxItem>云端　/　严格结构化输出</ComboBoxItem>
             </ComboBox>
-            <TextBlock x:Name="SourceHelp" Style="{StaticResource Note}" Text="离线运行，使用安装包内的模型。" LineHeight="19" Margin="0,0,0,12"/>
+            <TextBlock x:Name="SourceHelp" Style="{StaticResource Note}" Text="离线运行，使用安装包内的模型。" LineHeight="19" Margin="0,0,0,8"/>
             <StackPanel x:Name="RemotePanel">
               <TextBlock Style="{StaticResource Note}" Text="接口地址"/>
-              <TextBox x:Name="Endpoint" TextChanged="AddressChanged" Margin="0,5,0,10"/>
+              <TextBox x:Name="Endpoint" TextChanged="AddressChanged" Margin="0,5,0,7"/>
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <StackPanel>
                   <TextBlock Style="{StaticResource Note}" Text="协议"/>
-                  <ComboBox x:Name="Protocol" Margin="0,5,0,10" Height="37">
+                  <ComboBox x:Name="Protocol" Margin="0,5,0,7" Height="37">
                     <ComboBoxItem>Chat Completions</ComboBoxItem><ComboBoxItem>Responses</ComboBoxItem>
                   </ComboBox>
                 </StackPanel>
                 <StackPanel Grid.Column="2">
                   <TextBlock Style="{StaticResource Note}" Text="模型名称"/>
-                  <TextBox x:Name="Model" Margin="0,5,0,10"/>
+                  <TextBox x:Name="Model" Margin="0,5,0,7"/>
                 </StackPanel>
               </Grid>
               <TextBlock Style="{StaticResource Note}" Text="API 密钥　/　保存在 Windows 凭据管理器"/>
-              <DockPanel Margin="0,5,0,10">
+              <DockPanel Margin="0,5,0,7">
                 <Button DockPanel.Dock="Right" Content="清空" Height="37" Click="ClearKey" Margin="10,0,0,0"/>
                 <PasswordBox x:Name="Secret"/>
               </DockPanel>
@@ -41,13 +41,20 @@
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <StackPanel>
                 <TextBlock Style="{StaticResource Note}" Text="云端超时（毫秒）"/>
-                <TextBox x:Name="Timeout" Margin="0,5,0,12"/>
+                <TextBox x:Name="Timeout" Margin="0,5,0,8"/>
               </StackPanel>
               <StackPanel Grid.Column="2">
                 <TextBlock Style="{StaticResource Note}" Text="出牌安全余量（秒）"/>
-                <TextBox x:Name="Reserve" Margin="0,5,0,12"/>
+                <TextBox x:Name="Reserve" Margin="0,5,0,8"/>
               </StackPanel>
             </Grid>
+            <DockPanel Margin="0,0,0,10" ToolTip="每次自动出牌或过牌前抽取一次。两项都填 0 可关闭，剩余时间较短时自动缩短。">
+              <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Text="出牌随机延迟（毫秒）" Margin="0,0,12,0"/>
+              <TextBox x:Name="DelayMin" Width="83" ToolTip="最短延迟"/>
+              <TextBlock Text="至" VerticalAlignment="Center" Margin="9,0"/>
+              <TextBox x:Name="DelayMax" Width="83" ToolTip="最长延迟"/>
+              <TextBlock Style="{StaticResource Note}" Text="均填 0 关闭" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            </DockPanel>
             <DockPanel>
               <Button DockPanel.Dock="Left" x:Name="TestButton" Click="Test" Content="测试云端接口" Height="36"/>
               <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="12,0,0,0" Text="仅发送一组虚构牌局和两个候选动作。"/>

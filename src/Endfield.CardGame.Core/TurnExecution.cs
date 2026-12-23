@@ -4,7 +4,15 @@ using Endfield.CardGame.Cloud;
 namespace Endfield.CardGame.Core;
 
 public enum CommandKind { Pick, Submit, Pass, OpenModes, ChooseCards, Match, Again, Bid, Decline }
-public readonly record struct ClickIntent(CommandKind Kind, PointF Point, int? Rank = null);
+public readonly record struct ClickIntent(CommandKind Kind, PointF Point, int? Rank = null, int Attempt = 1)
+{
+    // The fallback points stay inside the same already-verified button.
+    public static ClickIntent Prompt(CommandKind kind, PointF point, int attempt)
+    {
+        double offset = attempt switch { 2 => -.024, 3 => .024, _ => 0 };
+        return new(kind, point with { X = point.X + offset }, Attempt:attempt);
+    }
+}
 
 public sealed record Selection(VersionKey Version, Move Move, string Engine, TimeSpan Elapsed)
 {
@@ -90,7 +98,7 @@ public sealed class TurnExecution
                     return Abort("出牌反馈与计划不同");
                 Done = true;
             }
-            else if (o.Time - _sentAt > TimeSpan.FromSeconds(3)) return Abort("提交后未收到确认，请核对");
+            else if (o.Time - _sentAt > TimeSpan.FromMilliseconds(2100)) return Abort("提交后未收到确认，请核对");
             return null;
         }
 
@@ -112,7 +120,7 @@ public sealed class TurnExecution
         if (_waiting)
         {
             var wait = (o.Time - _sentAt).TotalMilliseconds;
-            if (wait > 1200) return Abort("选牌无反馈，请接管");
+            if (wait > 900) return Abort("选牌无反馈，请接管");
             if (raised == _verified) return null;
             if (raised != _expected) return Abort($"应选 {_expected.Display()}，实际为 {(raised.Empty ? "未选牌" : raised.Display())}");
             if (!ready) return null;

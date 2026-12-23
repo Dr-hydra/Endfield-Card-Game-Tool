@@ -135,7 +135,7 @@ public sealed class Tracker
         if (off || badTarget)
         {
             _mismatch ??= o.Time;
-            if (o.Time - _mismatch > TimeSpan.FromMilliseconds(750))
+            if (o.Time - _mismatch > TimeSpan.FromMilliseconds(630))
             {
                 Warning = "正在重新核对余数与待压牌";
                 if (o.Complete && prev.Complete && o.Clock == prev.Clock && o.Clock != null &&
@@ -145,7 +145,7 @@ public sealed class Tracker
                 {
                     if (RecoverRotation(p,o,prev)) Warning = null;
                     else if (o.Clock == Seat.Self && o.PlayVisible && prev.PlayVisible &&
-                        o.Time - _mismatch > TimeSpan.FromMilliseconds(1100))
+                        o.Time - _mismatch > TimeSpan.FromMilliseconds(940))
                         Join(o,prev);
                 }
             }

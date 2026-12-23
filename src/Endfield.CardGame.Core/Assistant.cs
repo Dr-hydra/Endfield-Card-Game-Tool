@@ -4,7 +4,7 @@ using Endfield.CardGame.Cloud;
 namespace Endfield.CardGame.Core;
 
 public sealed record AssistantState(Position? Position, Observation Frame, bool Ready, bool Paused, bool Automatic,
-    bool Busy, Selection? Suggestion, string Status, string? Alert, bool Outside, SeriesProgress? Series = null);
+    bool Busy, Selection? Suggestion, string Status, string? Alert, bool Outside, SeriesProgress? Series = null, int DelayMs = 0);
 
 // Called serially from the session loop. The owner cancels the loop's authorization
 // immediately on focus loss/stop and validates it again at the physical input boundary.
@@ -23,8 +23,13 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
     private Auction? _auction;
     private CancellationTokenSource? _bidStop;
     private Task<bool>? _bidRequest;
-    private Cards? _bidSent;
-    private TimeSpan _bidTime, _bidSeen;
+    private sealed record BidClick(Auction Bid, bool Take, TimeSpan SentAt, int Seconds, int Attempt);
+    private BidClick? _bidSent;
+    private TimeSpan _bidSeen, _bidSince, _delayStart;
+    private int _delayMs;
+    private bool _delaying;
+    public bool TrackingPointer => !_paused && (HasTransaction || _run?.WaitingForChoice == true ||
+        _bidSent != null && _auction == _bidSent.Bid);
     public SeriesProgress? Series => _run?.Progress;
 
     public void StartSeries(int count)
@@ -56,6 +61,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         _fault = null;
         _tracker.Invalidate();
         _run?.Resume();
+        _bidSent = null;
     }
 
     public void SetAutomatic(bool automatic)
@@ -101,22 +107,33 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             CancelBid();
             return;
         }
-        if (_bidSent == bid.Hand)
-        {
-            if (o.Time - _bidTime > TimeSpan.FromSeconds(3)) Pause("夺权操作未得到确认，请手动接管");
-            return;
-        }
         if (_auction != bid || o.Time - _bidSeen > TimeSpan.FromMilliseconds(500))
         {
             CancelBid();
             _auction = bid;
-            _bidSeen = o.Time;
+            _bidSeen = _bidSince = o.Time;
             return;
         }
         if (_bidSeen >= o.Time) return;
         _bidSeen = o.Time;
         int seconds = o.Seconds.Value;
         if (seconds <= options.ReserveSeconds + .4) { Pause("夺权剩余时间不足"); return; }
+        double stableMs = (o.Time - _bidSince).TotalMilliseconds;
+        if (_bidSent is { } sent)
+        {
+            // Never repeat a stale decision across a changed bid or a frozen countdown.
+            if (bid != sent.Bid || seconds > sent.Seconds) { Pause("争夺局面已变化，请确认后恢复"); return; }
+            var wait = (o.Time - sent.SentAt).TotalMilliseconds;
+            if (stableMs < 260 || wait < (sent.Attempt == 1 ? 680 : 820)) return;
+            if (sent.Attempt >= 3 || wait >= 1650)
+            {
+                Pause("未收到叫抢反馈，请确认后恢复");
+                return;
+            }
+            if (seconds == sent.Seconds) return;
+            SendBid(sent.Take,sent.Attempt+1);
+            return;
+        }
         if (_bidRequest == null)
         {
             _bidStop = new();
@@ -124,7 +141,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             _bidRequest = Task.Run(() => engine.BidAsync(bid, options, seconds, token),token);
             return;
         }
-        if (!_bidRequest.IsCompleted) return;
+        if (!_bidRequest.IsCompleted || stableMs < 420 && seconds > options.ReserveSeconds + 1.2) return;
         bool take;
         try { take = _bidRequest.GetAwaiter().GetResult(); }
         catch (Exception ex)
@@ -133,11 +150,18 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
                 ex.Message : "叫抢决策失败，请检查模型或服务");
             return;
         }
-        CancelBid();
-        var intent = take ? new ClickIntent(CommandKind.Bid,o.PlayPoint) : new ClickIntent(CommandKind.Decline,o.PassPoint);
-        if (click(intent) is { } error) { Pause(error); return; }
-        _bidSent = bid.Hand;
-        _bidTime = o.Time;
+        _bidStop?.Dispose();
+        _bidStop = null;
+        _bidRequest = null;
+        SendBid(take,1);
+
+        void SendBid(bool claim, int attempt)
+        {
+            var intent = ClickIntent.Prompt(claim ? CommandKind.Bid : CommandKind.Decline,
+                claim ? o.PlayPoint : o.PassPoint,attempt);
+            if (click(intent) is { } error) { Pause(error); return; }
+            _bidSent = new(bid,claim,o.Time,seconds,attempt);
+        }
     }
 
     private void CancelPending()
@@ -149,6 +173,8 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         _pending = null;
         _transaction = null;
         _selection = null;
+        _delayMs = 0;
+        _delaying = false;
         _waiting = false;
     }
 
@@ -162,7 +188,11 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         {
             var navigation = _run.Next(o,p,canInput && !_paused);
             if (_run.Warning != null && !_paused) Pause(_run.Warning);
-            if (navigation.HasValue && click!(navigation.Value) is { } failure) Pause(failure);
+            if (navigation is { } step)
+            {
+                if (click!(step) is { } failure) Pause(failure);
+                else _run.Sent(o,step);
+            }
         }
         if (_auto && (Series?.Complete == true || _run == null && _sawPlay &&
             (p?.Finished == true || o.Stage == Stage.Result || o.Entry is Entry.Home or Entry.ChooseMode or Entry.Match ||
@@ -210,7 +240,16 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
                 try
                 {
                     var s = reply.GetAwaiter().GetResult();
-                    if (s.Version == p.Version) _selection = s;
+                    if (s.Version == p.Version)
+                    {
+                        _selection = s;
+                        if (_auto)
+                        {
+                            _delayStart = o.Time;
+                            _delayMs = options.SampleDelay();
+                            _delaying = _delayMs > 0;
+                        }
+                    }
                 }
                 catch (HttpRequestException ex) { Pause(ex.StatusCode is { } c ? $"云端返回 HTTP {(int)c}" : "无法连接云端"); }
                 catch (Exception ex)
@@ -226,7 +265,18 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             }
             if (_auto && canInput && !_paused && _selection != null)
             {
-                if (_transaction == null && _tracker.Ready)
+                if (_transaction == null && _delaying)
+                {
+                    var budget = TurnExecution.BudgetMs(_selection.Move.Cards.Count,options.ReserveSeconds);
+                    var elapsed = (o.Time-_delayStart).TotalMilliseconds;
+                    // The displayed timer is rounded. Recompute the available slack on every frame.
+                    double slack = Math.Max(0,(o.Seconds ?? 0)*1000d - budget - 1100);
+                    _delayMs = (int)Math.Min(_delayMs,elapsed+slack);
+                    _delaying = elapsed < _delayMs;
+                    if (o.Stage == Stage.Playing && o.Clock == Seat.Self && !o.Selected.Empty)
+                        Pause("检测到手动选牌，已交还控制");
+                }
+                if (!_paused && !_delaying && _transaction == null && _tracker.Ready && _selection != null)
                     _transaction = new TurnExecution(p, _selection, options.ReserveSeconds);
                 if (_transaction is { Submitted: false } tx)
                 {
@@ -255,6 +305,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
                 _ when p == null || _tracker.Outside => "正在核对牌局",
                 _ when _transaction != null => _transaction.Status,
                 _ when _pending != null => "正在决策",
+                _ when _delaying => "准备出牌",
                 _ when _tracker.Ready => "轮到本人",
                 _ => o.Clock is { } seat ? $"轮到{seat.Label()}" : "等待轮转"
             };
@@ -264,9 +315,9 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             Entry.Home => "活动主页", Entry.ChooseMode => "选择环带斗牌", Entry.Match => "进入匹配",
             Entry.Matching => "正在匹配", _ => "对局结算"
         };
-        else if (o.Bid != null && _auto) text = _bidSent.HasValue ? "等待夺权反馈" : "叫抢决策中";
+        else if (o.Bid != null && _auto) text = _bidSent != null ? "等待夺权反馈" : "叫抢决策中";
         return new(p, o, _tracker.Ready, _paused, _auto, _pending != null || _bidRequest != null,
-            _tracker.Ready && !_paused && !_tracker.Outside ? _selection : null, text, alert, _tracker.Outside, Series);
+            _tracker.Ready && !_paused && !_tracker.Outside ? _selection : null, text, alert, _tracker.Outside, Series, _delayMs);
     }
 
     public void Dispose() => CancelPending();

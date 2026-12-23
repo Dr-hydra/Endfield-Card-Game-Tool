@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     public MainWindow(string[] args)
     {
         InitializeComponent();
+        FooterVersion.Text = "AGPLv3    /    " + AboutPanel.VersionText;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         MinWidth = Math.Min(MinWidth, Width);
@@ -154,7 +155,7 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Show();
         Activate();
-        new[] { HomeTab,HistoryTab,CalTab,PrefTab }[tab].IsChecked = true;
+        new[] { HomeTab,HistoryTab,CalTab,PrefTab,AboutTab }[tab].IsChecked = true;
     }
 
     private void ToggleSeries(object sender, RoutedEventArgs e)

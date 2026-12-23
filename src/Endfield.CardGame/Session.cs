@@ -203,7 +203,7 @@ internal sealed class Session : IDisposable
             using var shot = await source.ReadAsync();
             if (shot == null || shot.Timestamp <= last)
             {
-                if (timer.Elapsed - lastPreview > TimeSpan.FromSeconds(1.4))
+                if (timer.Elapsed - lastPreview > TimeSpan.FromSeconds(1.1))
                 {
                     if (Automatic && !Paused && !ArmPending) Pause("未收到新的游戏画面");
                     _latest = new(null,null,default,tick,default,source.Name,
@@ -229,7 +229,11 @@ internal sealed class Session : IDisposable
                 if (privilege) return "系统权限不同，无法发送输入";
                 _mouse ??= new MouseOutput(window, geometry);
                 var error = _mouse.Click(intent, Active);
-                if (_preferences.LogEnabled) Preferences.Log("input", new { frame.Frame, kind = intent.Kind.ToString(), intent.Rank, error });
+                if (_preferences.LogEnabled) Preferences.Log("input", new
+                {
+                    frame.Frame, kind = intent.Kind.ToString(), intent.Rank, intent.Attempt, _mouse.Parked,
+                    entry = frame.Entry.ToString(), frame.Seconds, point = intent.Point, error
+                });
                 return error;
             }
 
@@ -243,7 +247,7 @@ internal sealed class Session : IDisposable
                     _assistant.Resume();
                 }
                 state = _assistant.Observe(frame, config.AI, Active(), Send);
-                if (!_assistant.HasTransaction) _mouse = null;
+                if (!_assistant.TrackingPointer) _mouse = null;
             }
             Log(state);
             _latest = new(state, Preview ? Thumbnail(shot.Image) : null, geometry, tick, default, source.Name,
@@ -326,7 +330,7 @@ internal sealed class Session : IDisposable
         if (state.Suggestion is { } s && _recommended != s.Version)
         {
             _recommended = s.Version;
-            Preferences.Log("decision", new { s.Version, cards = s.Move.Cards.ToString(), ms = s.Elapsed.TotalMilliseconds });
+            Preferences.Log("decision", new { s.Version, cards = s.Move.Cards.ToString(), ms = s.Elapsed.TotalMilliseconds, delayMs = state.DelayMs });
         }
         var f = state.Frame;
         bool changed = _wasPaused != state.Paused || _autoMode != state.Automatic || _lastRun != state.Series;

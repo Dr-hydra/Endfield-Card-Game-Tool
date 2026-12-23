@@ -43,19 +43,49 @@ internal static class Trial
         using var flow = new Assistant(policy,false);
         flow.StartSeries(games);
         int clicks = 0;
+        TimeSpan? matchSent = null;
+        bool waitingForRecordedQueue = false;
         foreach (var o in frames)
         {
             string? Output(ClickIntent intent)
             {
                 if (intent.Kind is CommandKind.Pick or CommandKind.Submit or CommandKind.Pass)
                     throw new InvalidOperationException("Unexpected input during passive playback");
-                Console.WriteLine($"FLOW {o.Time.TotalSeconds:F2} {intent.Kind} @ {intent.Point.X:F3},{intent.Point.Y:F3}");
+                if (intent.Kind == CommandKind.Match)
+                {
+                    if (matchSent.HasValue) throw new InvalidOperationException("Duplicate matchmaking intent");
+                    matchSent = o.Time;
+                }
+                Console.WriteLine($"FLOW {o.Time.TotalSeconds:F2} {intent.Kind} #{intent.Attempt} @ {intent.Point.X:F3},{intent.Point.Y:F3}");
                 clicks++;
                 return null;
             }
             var result = flow.Observe(o,options,true,Output,suppressDecisions:true);
+            if (o.Entry == Entry.Matching || o.Stage == Stage.Dealing)
+            {
+                matchSent = null;
+                if (waitingForRecordedQueue)
+                {
+                    Console.WriteLine($"FLOW {o.Time.TotalSeconds:F2} recorded queue visible, explicit resume");
+                    waitingForRecordedQueue = false;
+                    flow.Resume();
+                    continue;
+                }
+            }
             if (result.Paused)
             {
+                // In the long clip the player waits several seconds on the ready
+                // page. A simulated click cannot advance a recording. Require a
+                // real queue transition before resuming this branch.
+                if (waitingForRecordedQueue) continue;
+                if (o.Entry == Entry.Match && matchSent is { } sent &&
+                    (o.Time - sent).TotalMilliseconds is >= 2400 and < 2650 &&
+                    result.Alert == "页面未切换，请检查匹配状态后恢复")
+                {
+                    waitingForRecordedQueue = true;
+                    Console.WriteLine($"FLOW {o.Time.TotalSeconds:F2} recorded match page timeout");
+                    continue;
+                }
                 // The reference recording manually exits two unfinished games.
                 // Model an explicit resume at the activity home page in those cases.
                 if (o.Entry != Entry.Home || result.Alert != "本局未见结算，已暂停。恢复后继续剩余局数")
@@ -65,7 +95,7 @@ internal static class Trial
             }
             if (result.Busy) await Task.Delay(45);
         }
-        if (flow.Automatic || flow.Series?.Finished != games)
+        if (waitingForRecordedQueue || flow.Automatic || flow.Series?.Finished != games)
             throw new InvalidOperationException("Series did not stop at the expected settlement");
         Console.WriteLine($"FLOW {clicks} menu/bid intents, {flow.Series?.Finished} completed");
     }

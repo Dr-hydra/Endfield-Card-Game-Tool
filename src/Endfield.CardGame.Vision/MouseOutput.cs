@@ -13,6 +13,8 @@ namespace Endfield.CardGame.Vision;
 public sealed class MouseOutput(GameWindow window, WindowGeometry expected)
 {
     private Point? _lastPoint;
+    public bool Parked { get; private set; }
+    private static bool ButtonDown() => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0;
     private bool Moved()
     {
         if (_lastPoint == null) return false;
@@ -22,6 +24,7 @@ public sealed class MouseOutput(GameWindow window, WindowGeometry expected)
 
     public unsafe string? Click(ClickIntent intent, Func<bool> stillAuthorized)
     {
+        Parked = false;
         using var dpi = new PixelContext();
         if (intent.Point is not { X: > 0 and < 1, Y: > 0 and < 1 }) return "目标不在牌桌内";
         if (!expected.IsValid || window.Geometry() != expected || !window.Active)
@@ -29,7 +32,7 @@ public sealed class MouseOutput(GameWindow window, WindowGeometry expected)
         var p = new Point(expected.Client.X + (int)Math.Round(intent.Point.X * expected.Client.Width),
                           expected.Client.Y + (int)Math.Round(intent.Point.Y * expected.Client.Height));
         if (!window.Owns(p)) return "点击位置已被遮挡";
-        if (Moved() || GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0)
+        if (Moved() || ButtonDown())
             return "检测到鼠标操作，已交还控制";
         int left = GetSystemMetrics(SM_XVIRTUALSCREEN), top = GetSystemMetrics(SM_YVIRTUALSCREEN);
         int w = GetSystemMetrics(SM_CXVIRTUALSCREEN), h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
@@ -48,13 +51,31 @@ public sealed class MouseOutput(GameWindow window, WindowGeometry expected)
         if (!Valid()) return "当前操作已过期";
         if (SendInput(inputs[..1], sizeof(INPUT)) != 1) return "系统未接受鼠标移动";
         _lastPoint = p;
-        Thread.Sleep(20);
-        if (!Valid() || Moved() || GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0)
-            return "光标已移动或窗口发生变化，未点击";
+        bool prompt = intent.Kind is CommandKind.ChooseCards or CommandKind.Bid or CommandKind.Decline;
+        Thread.Sleep(prompt ? 54 : 20);
+        if (!Valid()) return "窗口或点击目标已变化，未按下鼠标";
+        if (Moved() || ButtonDown()) return "检测到手动移动或按键，已取消点击";
         if (SendInput(inputs[1..2], sizeof(INPUT)) != 1) return "系统未接受本次点击";
         uint released;
-        try { Thread.Sleep(34); }
+        try { Thread.Sleep(prompt ? 62 : 34); }
         finally { released = SendInput(inputs[2..], sizeof(INPUT)); }
-        return released == 1 ? null : "未能释放鼠标，请手动接管";
+        if (released != 1) return "未能释放鼠标，请手动接管";
+        if (prompt)
+        {
+            // Leave the hover region without another press. Never move back
+            // over a user's gesture, an overlay or a newly focused window.
+            Thread.Sleep(36);
+            var rest = new Point(expected.Client.Left + expected.Client.Width/2,
+                expected.Client.Top + expected.Client.Height/3);
+            if (Valid() && !Moved() && !ButtonDown() && window.Owns(rest) &&
+                new Rectangle(left,top,w,h).Contains(rest))
+            {
+                inputs[0].Anonymous.mi.dx = (int)((rest.X-left+.5)*65536/w);
+                inputs[0].Anonymous.mi.dy = (int)((rest.Y-top+.5)*65536/h);
+                Parked = SendInput(inputs[..1],sizeof(INPUT)) == 1;
+                if (Parked) _lastPoint = rest;
+            }
+        }
+        return null;
     }
 }
