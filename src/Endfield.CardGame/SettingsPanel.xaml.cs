@@ -28,6 +28,12 @@ public partial class SettingsPanel : UserControl
         Reserve.Text = ai.ReserveSeconds.ToString("0.##");
         DelayMin.Text = ai.MinDelayMs.ToString();
         DelayMax.Text = ai.MaxDelayMs.ToString();
+        Greet.IsChecked = p.Emotes.Greet;
+        Urge.IsChecked = p.Emotes.Urge;
+        React.IsChecked = p.Emotes.React;
+        WaitTime.Value = p.Emotes.WaitSeconds;
+        ReactionRate.Value = p.Emotes.ReactionPercent;
+        Interval.Value = p.Emotes.IntervalSeconds;
         Secret.Password = KeyStore.Read(ai.Remote) ?? "";
         OpacityLevel.Value = p.Opacity;
         Theme.SelectedIndex = p.Dark ? 0 : 1;
@@ -52,7 +58,8 @@ public partial class SettingsPanel : UserControl
         bool cloud = Source.SelectedIndex == 1;
         SourceHelp.Text = cloud ? "仅发送本人手牌、公开牌局和合法动作。超时或响应无效时暂停，交由你接管。" :
             "离线运行，使用安装包内的模型。";
-        RemotePanel.IsEnabled = Timeout.IsEnabled = TestButton.IsEnabled = cloud;
+        RemotePanel.Visibility = TestRow.Visibility = cloud ? Visibility.Visible : Visibility.Collapsed;
+        Timeout.IsEnabled = cloud;
     }
 
     private void AddressChanged(object sender, TextChangedEventArgs e)
@@ -105,6 +112,8 @@ public partial class SettingsPanel : UserControl
                 Topmost = Top.IsChecked == true, Compact = Compact.IsChecked == true, Motion = Motion.IsChecked == true,
                 ShowUnplayed = Unplayed.IsChecked == true, UseScreen = Screen.IsChecked == true, LogEnabled = Logs.IsChecked == true,
                 RecordOverlay = RecordOverlay.IsChecked == true,
+                Emotes = new(Greet.IsChecked == true, Urge.IsChecked == true, React.IsChecked == true,
+                    (int)WaitTime.Value, (int)ReactionRate.Value, (int)Interval.Value),
                 BarX = _resetBar ? .5 : p.BarX, BarY = _resetBar ? .913 : p.BarY
             };
             Feedback.Text = Host.Apply(next, keyChanged);

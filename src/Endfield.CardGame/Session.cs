@@ -42,6 +42,7 @@ internal sealed class Session : IDisposable
     private string? _lastAlert;
     private SeriesProgress? _lastRun;
     private Stage? _lastStage;
+    private EmotePage? _lastPage;
     private Entry? _entry;
     private bool _wasPaused;
     private bool _autoMode;
@@ -231,7 +232,7 @@ internal sealed class Session : IDisposable
             }
             var epoch = Volatile.Read(ref _inputEpoch);
             var config = _preferences;
-            var frame = _recognizer.Read(shot.Image, ++_sequence, tick, config.Layout, config.Sound.ReadLabels);
+            var frame = _recognizer.Read(shot.Image, ++_sequence, tick, config.Layout, config.Sound.ReadLabels, config.Emotes.Enabled);
             bool Fresh() => Stopwatch.GetElapsedTime(0) - shot.Timestamp < TimeSpan.FromMilliseconds(350);
             bool Active() => epoch == Volatile.Read(ref _inputEpoch) && !_disposed && window.Active && Fresh() && config == _preferences && !token.IsCancellationRequested;
             string? Send(ClickIntent intent)
@@ -242,7 +243,8 @@ internal sealed class Session : IDisposable
                 if (_preferences.LogEnabled) Preferences.Log("input", new
                 {
                     frame.Frame, kind = intent.Kind.ToString(), intent.Rank, intent.Attempt, _mouse.Parked,
-                    entry = frame.Entry.ToString(), frame.Seconds, point = intent.Point, error
+                    entry = frame.Entry.ToString(), frame.Seconds, point = intent.Point, error,
+                    emote = intent.Emote?.ToString(), page = frame.Emotes?.Page.ToString()
                 });
                 return error;
             }
@@ -256,7 +258,7 @@ internal sealed class Session : IDisposable
                     _arm = false;
                     _assistant.Resume();
                 }
-                state = _assistant.Observe(frame, config.AI, Active(), Send);
+                state = _assistant.Observe(frame, config.AI, Active(), Send, emotes:config.Emotes);
                 if (!_assistant.TrackingPointer) _mouse = null;
             }
             QueueSound(state, config.Sound.Enabled && window.Active);
@@ -369,15 +371,18 @@ internal sealed class Session : IDisposable
         }
         var f = state.Frame;
         bool changed = _wasPaused != state.Paused || _autoMode != state.Automatic || _lastRun != state.Series;
-        if (changed || !IsReplay && (_entry != f.Entry || _lastStage != f.Stage))
+        var page = f.Emotes is { Page: not EmotePage.Closed } menu ? menu.Page : (EmotePage?)null;
+        if (changed || !IsReplay && (_entry != f.Entry || _lastStage != f.Stage || _lastPage != page))
         {
+            _lastPage = page;
             _entry = f.Entry;
             _lastStage = f.Stage;
             _wasPaused = state.Paused;
             _autoMode = state.Automatic;
             _lastRun = state.Series;
             Preferences.Log("state",new { replay = IsReplay, f.Frame, stage = f.Stage.ToString(), entry = f.Entry.ToString(),
-                state.Automatic, state.Paused, state.Series, state.Status });
+                state.Automatic, state.Paused, state.Series, state.Status, page = page?.ToString(),
+                f.Clock, f.Seconds, f.PlayVisible });
         }
         if (state.Alert != _lastAlert || changed || state.Alert != null && f.Time - _lastProblem > TimeSpan.FromSeconds(2))
         {

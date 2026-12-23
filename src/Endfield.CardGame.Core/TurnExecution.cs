@@ -3,9 +3,11 @@ using Endfield.CardGame.Cloud;
 
 namespace Endfield.CardGame.Core;
 
-public enum CommandKind { Pick, Submit, Pass, OpenModes, ChooseCards, Match, Again, Bid, Decline }
+public enum CommandKind { Pick, Submit, Pass, OpenModes, ChooseCards, Match, Again, Bid, Decline,
+    OpenEmotes, ScrollUp, ScrollDown, SendEmote, CloseEmotes }
 public readonly record struct ClickIntent(CommandKind Kind, PointF Point, int? Rank = null, int Attempt = 1)
 {
+    public Emote? Emote { get; init; }
     // The fallback points stay inside the same already-verified button.
     public static ClickIntent Prompt(CommandKind kind, PointF point, int attempt)
     {

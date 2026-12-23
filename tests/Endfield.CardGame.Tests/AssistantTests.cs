@@ -12,6 +12,104 @@ public sealed class AssistantTests
     private static readonly DecisionOptions Remote = new(true, new("https://mock.invalid/", "sample", CloudProtocol.ChatCompletions));
     private static readonly DecisionOptions Local = Remote with { Cloud = false };
 
+    [Theory]
+    [InlineData("greet")]
+    [InlineData("urge")]
+    [InlineData("react")]
+    [InlineData("turn")]
+    [InlineData("focus")]
+    [InlineData("masked")]
+    [InlineData("disabled")]
+    [InlineData("manual")]
+    [InlineData("replay")]
+    public void EmotesUseConfirmedPanelAndYieldToPlay(string scenario)
+    {
+        using var http = new HttpClient();
+        using var engine = new Decisions("missing",http,_=>null);
+        using var flow = new Assistant(engine,scenario == "replay");
+        flow.SetAutomatic(true);
+        var game = new Deal(DealStart.New(Seat.Left,DealTests.Sample().Current.Hand - Cards.Parse("433"),Cards.Parse("667")));
+        var options = new EmoteOptions(scenario is not ("urge" or "react" or "disabled"),
+            scenario=="urge",scenario=="react",1,100,0);
+        var button = new PointF(.30,.91);
+        var target = new PointF(.39,.55);
+        var choice = scenario switch { "urge" => Emote.Hurry, "react" => Emote.Impressive, _ => Emote.Hello };
+        var closed = new EmoteView(button);
+        var top = new EmoteView(button,EmotePage.Top,new Dictionary<Emote,PointF> { [choice] = target });
+        var bottom = new EmoteView(button,EmotePage.Bottom,Scroll:new(.49,.58));
+        int seq = 0;
+        List<ClickIntent> actions = [];
+        void Feed(EmoteView? view,int frames,bool own = false,bool focus = true)
+        {
+            for (int i=0;i<frames;i++)
+            {
+                var frame = See(game.Current,++seq) with { Emotes = view };
+                if (view != closed) frame = frame with { Stage=Stage.Covered, Hand=null, Slots=[],
+                    Counts=frame.Counts with { Self=-1 }, PlayVisible=own, Clock=own ? null : frame.Clock };
+                flow.Observe(frame,Local,focus,c=>{actions.Add(c);return null;},emotes:options);
+            }
+        }
+        Feed(closed,2);
+        if (scenario=="react") game.Commit(Seat.Left,Cards.Parse("34567"),default,Evidence.Simulation);
+        if (scenario=="manual") Feed(top,10);
+        else Feed(closed,8);
+        if (scenario is "disabled" or "replay" or "manual")
+        {
+            Assert.Empty(actions);
+            return;
+        }
+        if (scenario=="urge")
+        {
+            Assert.Empty(actions);
+            Feed(closed,8);
+        }
+        Assert.Equal(CommandKind.OpenEmotes,Assert.Single(actions).Kind);
+        Assert.Equal(choice,actions[0].Emote);
+        Assert.True(flow.TrackingPointer);
+        if (scenario=="masked")
+        {
+            Feed(null,24);
+            Assert.Equal([CommandKind.OpenEmotes,CommandKind.CloseEmotes],actions.Select(c=>c.Kind));
+            Assert.Equal(button,actions.Last().Point);
+            Assert.False(flow.TrackingPointer);
+            Feed(closed,20);
+            Assert.False(flow.Paused);
+            Assert.Equal(2,actions.Count);
+            return;
+        }
+        if (scenario is "turn" or "focus")
+        {
+            Feed(top,4,scenario=="turn",scenario!="focus");
+            Assert.DoesNotContain(actions,c=>c.Kind==CommandKind.SendEmote);
+            if (scenario=="turn") Assert.Equal(CommandKind.CloseEmotes,actions.Last().Kind);
+            else { Assert.True(flow.Paused); Assert.Single(actions); }
+            return;
+        }
+        if (scenario=="greet")
+        {
+            for (int i=0;i<2;i++)
+            {
+                var fade = See(game.Current,++seq) with { Stage=Stage.Dealing, Landlord=null };
+                var state = flow.Observe(fade,Local,true,c=>{actions.Add(c);return null;},emotes:options);
+                Assert.Equal(Stage.Covered,state.Frame.Stage);
+                Assert.NotNull(state.Position);
+            }
+            Feed(null,3);
+        }
+        Feed(bottom,2);
+        Assert.Equal(CommandKind.ScrollUp,actions.Last().Kind);
+        Feed(top,1);
+        Assert.Equal(2,actions.Count);
+        Feed(top,2);
+        var send = Assert.Single(actions,c=>c.Kind==CommandKind.SendEmote);
+        Assert.Equal(target,send.Point);
+        Feed(top,8); // Closing animation must not trigger another click.
+        Feed(closed,30);
+        Assert.Equal(3,actions.Count);
+        Assert.False(flow.TrackingPointer);
+        Assert.False(flow.Paused);
+    }
+
     private sealed class Service(Func<JsonElement, CancellationToken, Task<int>> choose) : HttpMessageHandler
     {
         public int Calls;

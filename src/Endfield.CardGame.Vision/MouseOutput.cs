@@ -51,10 +51,17 @@ public sealed class MouseOutput(GameWindow window, WindowGeometry expected)
         if (!Valid()) return "当前操作已过期";
         if (SendInput(inputs[..1], sizeof(INPUT)) != 1) return "系统未接受鼠标移动";
         _lastPoint = p;
-        bool prompt = intent.Kind is CommandKind.ChooseCards or CommandKind.Bid or CommandKind.Decline;
+        bool prompt = intent.Kind is CommandKind.ChooseCards or CommandKind.Bid or CommandKind.Decline
+            or CommandKind.OpenEmotes or CommandKind.SendEmote;
         Thread.Sleep(prompt ? 54 : 20);
         if (!Valid()) return "窗口或点击目标已变化，未按下鼠标";
         if (Moved() || ButtonDown()) return "检测到手动移动或按键，已取消点击";
+        if (intent.Kind is CommandKind.ScrollDown or CommandKind.ScrollUp)
+        {
+            inputs[1].Anonymous.mi.dwFlags = MOUSEEVENTF_WHEEL;
+            inputs[1].Anonymous.mi.mouseData = unchecked((uint)(intent.Kind == CommandKind.ScrollUp ? 960 : -960));
+            return SendInput(inputs[1..2],sizeof(INPUT)) == 1 ? null : "系统未接受表情面板滚动";
+        }
         if (SendInput(inputs[1..2], sizeof(INPUT)) != 1) return "系统未接受本次点击";
         uint released;
         try { Thread.Sleep(prompt ? 62 : 34); }

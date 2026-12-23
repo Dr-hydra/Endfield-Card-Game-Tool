@@ -11,6 +11,7 @@ public sealed record AssistantState(Position? Position, Observation Frame, bool 
 public sealed class Assistant(Decisions engine, bool replay) : IDisposable
 {
     private readonly Tracker _tracker = new();
+    private readonly TableEmotes _emotes = new();
     private CancellationTokenSource? _request;
     private Task<Selection>? _pending;
     private VersionKey? _version;
@@ -31,7 +32,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
     private TimeSpan _bidSeen, _bidSince, _delayStart;
     private int _delayMs;
     private bool _delaying;
-    public bool TrackingPointer => !_paused && (HasTransaction || _run?.WaitingForChoice == true ||
+    public bool TrackingPointer => !_paused && (HasTransaction || _emotes.Pending || _run?.WaitingForChoice == true ||
         _bidSent != null && _auction == _bidSent.Bid);
     public SeriesProgress? Series => _run?.Progress;
 
@@ -52,6 +53,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
 
     public void Pause(string reason = "已暂停，可手动接管")
     {
+        _emotes.Cancel();
         CancelPending();
         _paused = true;
         _fault = reason;
@@ -59,6 +61,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
 
     public void Resume()
     {
+        _emotes.Cancel();
         CancelPending();
         _paused = false;
         _fault = null;
@@ -208,9 +211,10 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
     }
 
     public AssistantState Observe(Observation o, DecisionOptions options, bool authorized, Func<ClickIntent,string?>? click,
-        bool suppressDecisions = false)
+        bool suppressDecisions = false, EmoteOptions? emotes = null)
     {
         _newBid = null;
+        if (_emotes.IsTransition(o)) o = o with { Stage = Stage.Covered };
         ObserveClaim(o);
         var p = _tracker.Push(o);
         bool canInput = authorized && !replay && click != null;
@@ -329,6 +333,17 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             else _waiting = false;
         }
 
+        // Observe the play we are answering, even if we are already deciding.
+        // The picker can only open on another player's confirmed clock.
+        if (emotes is { Enabled: true } && _auto && !_paused && canInput && !suppressDecisions &&
+            !_tracker.Outside && _tracker.Warning == null && p is { Finished: false } &&
+            (p.Active == Seat.Self || _transaction == null && _selection == null && _pending == null) && _bidRequest == null &&
+            o.Entry == Entry.None && (o.Stage is Stage.Playing or Stage.Covered || _emotes.Pending && o.Stage == Stage.Lobby))
+        {
+            if (_emotes.Next(o,p,emotes) is { } intent && click!(intent) is { } error) Pause(error);
+        }
+        else _emotes.Cancel();
+
         var alert = _fault ?? _tracker.Warning ?? o.Warning ??
             (_waiting && (o.Time - _waitSince).TotalSeconds > 1.2 ? "等待可靠的牌面，当前不点击" : null);
         var text = p?.Won is { } won && !_tracker.Outside ? (won ? "本方胜利" : "本方落败") :
@@ -344,7 +359,8 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
                 _ when _tracker.Ready => "轮到本人",
                 _ => o.Clock is { } seat ? $"轮到{seat.Label()}" : "等待轮转"
             };
-        if (Series?.Complete == true && (o.Stage == Stage.Result || p?.Finished == true)) text = Series.Label;
+        if (_emotes.Pending) text = "正在发表情";
+        else if (Series?.Complete == true && (o.Stage == Stage.Result || p?.Finished == true)) text = Series.Label;
         else if (o.Entry != Entry.None) text = o.Entry switch
         {
             Entry.Home => "活动主页", Entry.ChooseMode => "选择环带斗牌", Entry.Match => "进入匹配",

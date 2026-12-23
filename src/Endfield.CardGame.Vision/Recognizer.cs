@@ -15,7 +15,8 @@ public sealed class Recognizer
         return new CardReader(frame,green,layout).DeskFor(seat);
     }
 
-    public Observation Read(Mat image, long frameId, TimeSpan time, Layout layout, bool readBidLabels = false)
+    public Observation Read(Mat image, long frameId, TimeSpan time, Layout layout, bool readBidLabels = false,
+        bool readEmotes = false)
     {
         using var frame = layout.Normalize(image);
         using var green = frame.ExtractChannel(1);
@@ -68,6 +69,21 @@ public sealed class Recognizer
             GlyphReader.Number(green, new(997,862,43,37),871,19,160,out var mine),
             ReadSide(green, true, out var left),
             ReadSide(green, false, out var right));
+        var emotes = readEmotes ? ReadEmotes(layout,Mean) : null;
+        var play = Mean(1450,958,25,56);
+        bool playVisible = play.Val1 > 76 && play.Val1 - play.Val0 > 47 && Math.Abs(play.Val2 - play.Val1) < 28 &&
+                           Mean(1475,966,41,39).Val1 < play.Val1 * .88;
+        if (emotes is { Page: not EmotePage.Closed })
+        {
+            // The picker hides our hand, badge and clock. Only the side clocks,
+            // side counters and play button can still confirm whose turn it is.
+            var side = Clock(red,out var remaining);
+            return new(frameId,time,Stage.Covered)
+            {
+                Emotes = emotes, Counts = counts with { Self = -1 },
+                Clock = side, Seconds = remaining, PlayVisible = playVisible
+            };
+        }
         var cards = new CardReader(frame, green, layout);
         if (roles.Count(r => r == 1) != 1 || roles.Count(r => r == 0) != 2)
         {
@@ -108,9 +124,6 @@ public sealed class Recognizer
         var (hand, slots) = cards.Hand(counts.Self);
 
         bool panel = Bright(green,new(540,465,570,123)) > .38;
-        var play = Mean(1450,958,25,56);
-        bool playVisible = play.Val1 > 76 && play.Val1 - play.Val0 > 47 && Math.Abs(play.Val2 - play.Val1) < 28 &&
-                           Mean(1475,966,41,39).Val1 < play.Val1 * .88;
         bool lit = playVisible && play.Val1 >= 180 && play.Val2 >= 185;
         bool banner = Yellow(Mean(817,816,286,3)) && Mean(807,781,81,26).Val1 < 102;
         PassButton pass = PassButton.Absent;
@@ -134,8 +147,60 @@ public sealed class Recognizer
             Landlord = landlord, Bottom = bottom, Hand = hand, Counts = counts, Clock = clock, Seconds = seconds,
             Slots = slots, Desks = desks, Pass = pass, NoMoveBanner = banner, PlayVisible = playVisible, PlayLit = lit,
             PlayPoint = layout.Map(Area.Play,1680,987), PassPoint = layout.Map(Area.Pass,233,986),
-            Confidence = warning == null ? quality : 0, Warning = warning
+            Confidence = warning == null ? quality : 0, Warning = warning, Emotes = emotes
         };
+    }
+
+    private static EmoteView? ReadEmotes(Layout layout, Func<int,int,int,int,Scalar> mean)
+    {
+        // Hovering the toggle changes its colours. Once open, the panel
+        // itself is the evidence, regardless of the state of the toggle.
+        var button = layout.Map(Area.Frame,582,988);
+        bool header = mean(560,481,145,50).Val1 > 150 && mean(735,495,455,26).Val1 < 115;
+        bool sides = mean(530,541,9,320).Val1 > 155 && mean(1237,546,6,330).Val1 > 155;
+        if (!header && !sides) return ClosedButton();
+        EmoteView? ClosedButton()
+        {
+            var face = mean(567,974,30,26);
+            return face.Val0 > 145 && face.Val1 >= 156 && face.Val2 >= 156 &&
+                mean(559,978,5,17).Val1 <= 115 && mean(601,978,6,17).Val1 <= 115 &&
+                mean(580,1007,5,6).Val1 <= 115 ? new(button) : null;
+        }
+
+        // Five columns, but only three entries in the last row. Check the
+        // trailing cells too: a one-row scroll otherwise looks like the top.
+        bool Icon(int x, int y)
+        {
+            var pixel = mean(x-50,y-23,100,46);
+            return pixel.Val0 < 86 && pixel.Val1 - pixel.Val0 > 36 && pixel.Val2 - pixel.Val0 > 36;
+        }
+        bool top = Icon(600,598) && Icon(1157,738) && Icon(1157,876) && mean(550,647,100,28).Val0 > 150;
+        bool bottom = Icon(600,660) && Icon(1157,660) && Icon(600,800) && mean(970,777,230,46).Val0 > 183;
+        if (!top && !bottom && !(header && sides)) return ClosedButton();
+        var choices = new Dictionary<Emote,PointF>();
+        void Add(Emote name, int x, int y)
+        {
+            if (Icon(x,y)) choices[name] = layout.Map(Area.Frame,x,y);
+        }
+        var page = EmotePage.Unknown;
+        if (top)
+        {
+            page = EmotePage.Top;
+            Add(Emote.Hello,600,598);
+            Add(Emote.Hurry,739,598);
+            Add(Emote.Impressive,879,598);
+            Add(Emote.Cheer,739,738);
+            Add(Emote.Helpless,1157,738);
+        }
+        else if (bottom)
+        {
+            page = EmotePage.Bottom;
+            Add(Emote.Great,879,660);
+            Add(Emote.No,1018,660);
+            Add(Emote.StopHim,739,800);
+            Add(Emote.Strong,879,800);
+        }
+        return new(button,page,choices,layout.Map(Area.Frame,945,620));
     }
 
     // The AI/stand-in badge moves the adjacent card counter by about 28 px.

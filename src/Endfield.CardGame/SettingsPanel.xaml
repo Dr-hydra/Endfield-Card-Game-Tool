@@ -55,10 +55,36 @@
               <TextBox x:Name="DelayMax" Width="83" ToolTip="最长延迟"/>
               <TextBlock Style="{StaticResource Note}" Text="均填 0 关闭" Margin="10,0,0,0" VerticalAlignment="Center"/>
             </DockPanel>
-            <DockPanel>
+            <DockPanel x:Name="TestRow">
               <Button DockPanel.Dock="Left" x:Name="TestButton" Click="Test" Content="测试云端接口" Height="36"/>
               <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="12,0,0,0" Text="仅发送一组虚构牌局和两个候选动作。"/>
             </DockPanel>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="0,8,0,0" Margin="0,3,0,0">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Heading}" Text="战术表情"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,3,0,3" Text="仅在本局自动或连打时生效，等待他人出牌时发送。"/>
+                <WrapPanel>
+                  <CheckBox x:Name="Greet" Content="自动打招呼" Margin="0,6,18,6" ToolTip="开场发一次「你好」。"/>
+                  <CheckBox x:Name="Urge" Content="自动催促" Margin="0,6,18,6" ToolTip="同一回合最多发一次「请快一点」。"/>
+                  <CheckBox x:Name="React" Content="自动交流" ToolTip="根据出牌和剩余张数选择表情。"/>
+                </WrapPanel>
+                <DockPanel Margin="0,5,0,0" IsEnabled="{Binding IsChecked,ElementName=Urge}">
+                  <TextBlock Text="催促等待时间" Width="110" VerticalAlignment="Center"/>
+                  <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" Text="{Binding Value,ElementName=WaitTime,StringFormat={}{0:0} 秒}"/>
+                  <Slider x:Name="WaitTime" Minimum="1" Maximum="16" TickFrequency="1" IsSnapToTickEnabled="True"/>
+                </DockPanel>
+                <DockPanel Margin="0,8,0,0" IsEnabled="{Binding IsChecked,ElementName=React}">
+                  <TextBlock Text="交流概率" Width="110" VerticalAlignment="Center"/>
+                  <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" Text="{Binding Value,ElementName=ReactionRate,StringFormat={}{0:0}%}"/>
+                  <Slider x:Name="ReactionRate" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"/>
+                </DockPanel>
+                <DockPanel Margin="0,8,0,0">
+                  <TextBlock Text="最短发送间隔" Width="110" VerticalAlignment="Center"/>
+                  <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" Text="{Binding Value,ElementName=Interval,StringFormat={}{0:0} 秒}"/>
+                  <Slider x:Name="Interval" Minimum="0" Maximum="60" TickFrequency="1" IsSnapToTickEnabled="True"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </Border>

@@ -53,6 +53,7 @@ public sealed record Observation(long Frame, TimeSpan Time, Stage Stage)
     public PassButton Pass { get; init; }
     public PointF PlayPoint { get; init; }
     public PointF PassPoint { get; init; }
+    public EmoteView? Emotes { get; init; }
     public bool NoMoveBanner { get; init; }
     public double Confidence { get; init; }
     public string? Warning { get; init; }

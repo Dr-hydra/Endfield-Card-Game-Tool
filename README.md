@@ -4,12 +4,12 @@
 
 [最新版本](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/latest) · [快速开始](#快速开始) · [常见问题](#常见问题) · [反馈问题](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/issues) · [构建与验证](#构建与验证)
 
-## 下载 v0.2.4
+## 下载 v0.2.5
 
 | Windows x64 | 大小 | 如何启动 |
 | --- | ---: | --- |
-| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.4/Endfield-Card-Game-Tool-0.2.4-win-x64.exe)** | 41.35 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」。 |
-| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.4/Endfield-Card-Game-Tool-0.2.4-portable.zip)** | 54.68 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models`、`Music`、`Soundboard` 文件夹和所有 DLL。 |
+| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.5/Endfield-Card-Game-Tool-0.2.5-win-x64.exe)** | 约 41 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」。 |
+| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.5/Endfield-Card-Game-Tool-0.2.5-portable.zip)** | 约 55 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models`、`Music`、`Soundboard` 文件夹和所有 DLL。 |
 
 两种版本功能相同，均含 HyperDou-Net 1.0 和 CPU 推理库。GitHub 发布页中的 `Source code` 仅供开发者构建。
 
@@ -33,6 +33,16 @@
 连打开始时，正在进行的一局计入总数，已停留在结算页的上一局不计。中途离场会暂停，该局不计作完成。切出游戏也会暂停自动操作，切回后可在悬浮条上恢复。
 
 ![环带斗牌助手对局页，包含游戏窗口选择、录像入口、局数、决策和牌桌概览](docs/main-window.png)
+
+## 战术表情
+
+在「设置 → 战术表情」勾选需要的选项，点「保存并应用」。三项默认关闭，只在本局自动或连打时生效。表情通过游戏内面板发送，牌桌上的其他人也能看到。
+
+- **自动打招呼**　开局等待其他人出牌时发一次「你好」。
+- **自动催促**　同一人思考达到设定时间后发「请快一点」，默认等 8 秒，每回合最多一次。
+- **自动交流**　根据牌型、阵营和余牌张数选择表情，默认触发概率为 50%。
+
+三项共用最短发送间隔，默认 12 秒。如果出牌轮次变化或面板未能及时确认，助手会跳过本次表情，优先处理出牌。轮到自己、手动打开表情面板、游戏失焦或暂停时不会自动发送。仅提示和录像回放也不会操作鼠标。
 
 ## 对局声音
 
@@ -107,7 +117,7 @@
 
 [规格书](Skydive/斗地主悬浮助手规格书-v2.md) · [回放标注](Skydive/斗地主回放标注.json) · [第三方组件与模型来源](THIRD-PARTY.md)
 
-v0.2.4 通过 114 项自动化测试。两局标注数据共 41 次行动，覆盖座位、牌面、余数和播报事件。录像和模拟输入无法覆盖所有实机环境，画面遮挡、非标准宽高比和游戏更新仍可能造成误识别。
+v0.2.5 通过 123 项自动化测试。两局标注数据共 41 次行动，覆盖座位、牌面、余数和播报事件。录像和模拟输入无法覆盖所有实机环境，画面遮挡、非标准宽高比和游戏更新仍可能造成误识别。
 
 <details>
 <summary>从源码构建 Windows x64 版本</summary>
@@ -124,7 +134,7 @@ dotnet test Endfield.CardGame.slnx -c Release
 ./tools/Publish.ps1 -Versioned
 ```
 
-安装器生成在 `artifacts/installer/`，绿色版目录为 `artifacts/portable-0.2.4/`。只需要绿色版目录时可加 `-DirectoryOnly`。使用 `PrepareModels.ps1 -IncludeBaseline` 可额外下载 DouZero-WP 作开发对照，其权重不进入发布包。
+安装器生成在 `artifacts/installer/`，绿色版目录为 `artifacts/portable-0.2.5/`。只需要绿色版目录时可加 `-DirectoryOnly`。使用 `PrepareModels.ps1 -IncludeBaseline` 可额外下载 DouZero-WP 作开发对照，其权重不进入发布包。
 
 </details>
 
