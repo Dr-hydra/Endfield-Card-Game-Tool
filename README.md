@@ -8,8 +8,8 @@
 
 | Windows x64 | 大小 | 如何启动 |
 | --- | ---: | --- |
-| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.4/Endfield-Card-Game-Tool-0.2.4-win-x64.exe)** | 41.37 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」。 |
-| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.4/Endfield-Card-Game-Tool-0.2.4-portable.zip)** | 54.69 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models`、`Music`、`Soundboard` 文件夹和所有 DLL。 |
+| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.4/Endfield-Card-Game-Tool-0.2.4-win-x64.exe)** | 41.35 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」。 |
+| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.4/Endfield-Card-Game-Tool-0.2.4-portable.zip)** | 54.68 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models`、`Music`、`Soundboard` 文件夹和所有 DLL。 |
 
 两种版本功能相同，均含 HyperDou-Net 1.0 和 CPU 推理库。GitHub 发布页中的 `Source code` 仅供开发者构建。
 
