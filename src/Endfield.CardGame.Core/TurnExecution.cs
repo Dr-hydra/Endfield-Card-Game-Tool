@@ -33,6 +33,7 @@ public sealed record Selection(VersionKey Version, Move Move, string Engine, Tim
 // intents on the capture loop or aborts the transaction. There is no click queue.
 public sealed class TurnExecution
 {
+    internal static readonly TimeSpan AnimationWindow = TimeSpan.FromSeconds(5);
     private readonly Position _before;
     private readonly Move _plan;
     private readonly double _reserve;
@@ -98,7 +99,17 @@ public sealed class TurnExecution
                     return Abort("出牌反馈与计划不同");
                 Done = true;
             }
-            else if (o.Time - _sentAt > TimeSpan.FromMilliseconds(2100)) return Abort("提交后未收到确认，请核对");
+            else if (o.Time - _sentAt > TimeSpan.FromMilliseconds(2100))
+            {
+                // Bombs can obscure the desk for ~2.8 s. Allow time for the
+                // original submission to settle, never send it a second time.
+                bool obscured = o.Stage == Stage.Covered || o.Stage == Stage.Lobby && o.Entry == Entry.None;
+                bool changed = o.Stage == Stage.Playing && !o.PlayVisible &&
+                    (o.Counts.Self < 0 || o.Counts.Self == _before.Hand.Count - _plan.Cards.Count) &&
+                    (o.Hand == null || o.Hand == _before.Hand - _plan.Cards);
+                if (!_plan.MayAnimate || !(obscured || changed) || o.Time - _sentAt > AnimationWindow)
+                    return Abort("提交后未收到确认，请核对");
+            }
             return null;
         }
 

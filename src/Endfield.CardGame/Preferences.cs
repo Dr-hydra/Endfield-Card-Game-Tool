@@ -13,6 +13,7 @@ internal sealed record Preferences
     public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Dr-hydra", "EndfieldCardGame");
     private static readonly string FileName = Path.Combine(Folder,"settings.json");
+    internal static readonly string SoundboardFolder = Path.Combine(Folder,"Soundboard");
     public DecisionOptions AI { get; init; } = new(false,
         new("https://api.openai.com/v1", "", CloudProtocol.Responses));
     public Layout Layout { get; init; } = new();
@@ -21,6 +22,9 @@ internal sealed record Preferences
     public bool Compact { get; init; }
     public bool Topmost { get; init; } = true;
     public bool UseScreen { get; init; }
+    public bool RecordOverlay { get; init; }
+    // An explicitly saved mute always wins over this first-run default.
+    public SoundOptions Sound { get; init; } = new() { Enabled = Soundboard.HasClips(SoundboardFolder) };
     public bool ShowUnplayed { get; init; }
     public bool LogEnabled { get; init; } = true;
     public double Opacity { get; init; } = .96;
@@ -35,7 +39,7 @@ internal sealed record Preferences
             if (!File.Exists(FileName)) return new();
             var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(FileName));
             return prefs is { AI.Remote: not null, Layout.Overrides: not null, Opacity: >= .3 and <= 1 }
-                ? prefs : new();
+                ? prefs with { Sound = prefs.Sound ?? new() } : new();
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return new(); }
     }

@@ -78,6 +78,53 @@ public class ExecutionTests
     }
 
     [Theory]
+    [InlineData("8888", "8888", true)]
+    [InlineData("108888", "8888", false)]
+    [InlineData("BJSJ3", "BJSJ", true)]
+    [InlineData("9876543", "98765", true)]
+    public void AnimationDoesNotResubmitOrDoubleCount(string handText, string moveText, bool readableHand)
+    {
+        var hand = Parse(handText);
+        var move = Parse(moveText);
+        bool finalBomb = handText == "8888";
+        var start = new DealStart(Seat.Self,hand,Parse("AK10"),new(hand.Count,11,8),Seat.Self,
+            finalBomb ? new Play(Seat.Left,["Q"]) : null,Full:false,Passes:finalBomb ? 1 : 0);
+        var tracker = new Tracker();
+        tracker.Revise(start,[]);
+        var before = tracker.Current!;
+        var tx = Plan(before,moveText);
+        long id = 0;
+        Cards picked = default;
+        while (picked != move)
+        {
+            var click = tx.Next(See(before,++id,picked),before,true,true);
+            Assert.Equal(CommandKind.Pick,click?.Kind);
+            picked += Of(click!.Value.Rank!.Value);
+        }
+        Assert.Equal(CommandKind.Submit,tx.Next(See(before,++id,picked),before,true,true)?.Kind);
+        // Both logged 8888 plays took about 2.83 s to expose the full desk.
+        for (int i=1;i<=35;i++)
+        {
+            var o = See(before,++id) with
+            {
+                Hand = readableHand || i >= 31 ? hand - move : null,
+                Counts = new(hand.Count-move.Count,11,8), Clock = null, PlayVisible = false,
+                Pass = PassButton.Absent
+            };
+            o.Desks[0] = i >= 31 ? new(DeskKind.Cards,move,.95) : new(DeskKind.Unclear);
+            tracker.Push(o);
+            Assert.Null(tx.Next(o,tracker.Current,tracker.Ready,true));
+            Assert.Null(tx.Fault);
+            if (i == 25) Assert.Equal(readableHand,tx.Done);
+        }
+        Assert.True(tx.Done);
+        var turn = Assert.Single(tracker.Current!.History);
+        Assert.Equal(move,turn.Cards);
+        Assert.Equal(readableHand ? Evidence.HandDelta : Evidence.Vision,turn.Source);
+        Assert.Equal(move == hand,tracker.Current.Finished);
+    }
+
+    [Theory]
     [InlineData("manual")]
     [InlineData("covered")]
     [InlineData("wrongSeat")]

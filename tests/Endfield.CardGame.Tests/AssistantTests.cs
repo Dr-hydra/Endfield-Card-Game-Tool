@@ -125,6 +125,7 @@ public sealed class AssistantTests
     [InlineData("reset")]
     [InlineData("edit")]
     [InlineData("covered")]
+    [InlineData("animation")]
     [InlineData("mode")]
     public async Task LateDecisionCannotClick(string change)
     {
@@ -135,6 +136,14 @@ public sealed class AssistantTests
         using var engine = new Decisions("missing",http,_=>null);
         using var assistant = new Assistant(engine,false);
         var p = DealTests.Sample().Current;
+        if (change == "animation")
+        {
+            var game = new Deal(new DealStart(Seat.Right,Cards.Parse("98765A"),Cards.Parse("AK10"),
+                new(6,11,8),Seat.Right,Full:false));
+            game.Commit(Seat.Right,Cards.Parse("76543"),default,Evidence.Vision);
+            p = game.Current;
+            assistant.Correct(p.Start,p.History);
+        }
         int clicks = 0;
         string? Input(ClickIntent _) { clicks++; return null; }
         assistant.SetAutomatic(true);
@@ -147,11 +156,23 @@ public sealed class AssistantTests
             case "focus": assistant.Observe(See(p,3),Remote,false,Input); break;
             case "reset": assistant.Reset(); break;
             case "edit": assistant.Correct(p.Start,[]); break;
+            case "animation":
             case "covered": assistant.Observe(See(p,3) with { Stage=Stage.Covered },Remote,true,Input); break;
             case "mode": assistant.SetAutomatic(false); break;
         }
         allow.SetResult(1);
         await Task.Delay(10);
+        if (change == "animation")
+        {
+            Assert.True(assistant.Automatic);
+            Assert.False(assistant.Paused);
+            Assert.False(assistant.Observe(See(p,4),Remote,true,Input).Ready);
+            var resumed = assistant.Observe(See(p,5),Remote,true,Input);
+            Assert.True(resumed.Ready && !resumed.Paused);
+            Assert.True(resumed.Busy || resumed.Suggestion != null);
+            Assert.Equal(0,clicks);
+            return;
+        }
         for (int i=4;i<9;i++) assistant.Observe(See(p,i),Local,true,Input);
         Assert.Equal(0,clicks);
         Assert.True(!assistant.Automatic || assistant.Paused);

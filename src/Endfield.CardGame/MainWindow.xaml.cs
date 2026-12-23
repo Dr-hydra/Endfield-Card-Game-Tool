@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly DispatcherTimer _pulse;
     private readonly Overlay _overlay;
+    private readonly TableAudio _audio;
     private ScreenState? _last;
     private bool _seeking;
     private bool _started;
@@ -38,6 +39,7 @@ public partial class MainWindow : Window
         MinHeight = Math.Min(MinHeight, Height);
         Engine = new(Path.Combine(AppContext.BaseDirectory, "Models"), _http, KeyStore.Read);
         _overlay = new(this);
+        _audio = new(Sounds.Report);
         _pulse = new(TimeSpan.FromMilliseconds(60), DispatcherPriority.Normal, Tick, Dispatcher);
         StateChanged += (_,_) => MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
         Loaded += (_,_) =>
@@ -46,6 +48,8 @@ public partial class MainWindow : Window
             _started = true;
             GameCount.Text = Config.Games.ToString();
             Settings.Load(Config);
+            Sounds.Load(Config.Sound);
+            _audio.Configure(Config.Sound,Sounds.Pack);
             App.Animate = Config.Motion && SystemParameters.ClientAreaAnimation;
             ReloadTargets();
             ShowState();
@@ -90,6 +94,7 @@ public partial class MainWindow : Window
 
     private void Begin(GameWindow? target, string? path)
     {
+        _audio.Stop();
         Current?.Dispose();
         _overlay.Hide();
         _last = null;
@@ -108,6 +113,7 @@ public partial class MainWindow : Window
 
     private void Disconnect(object sender, RoutedEventArgs e)
     {
+        _audio.Stop();
         Current?.Dispose();
         Current = null;
         _last = null;
@@ -121,6 +127,7 @@ public partial class MainWindow : Window
     {
         if (!_started || e.OriginalSource is not RadioButton { Tag: string tag }) return;
         int selected = int.Parse(tag);
+        if (selected != 4) Sounds.StopPreview();
         for (int i = 0; i < Pages.Children.Count; i++)
             Pages.Children[i].Visibility = selected == i ? Visibility.Visible : Visibility.Collapsed;
         if (selected == 1) History.Refresh(Current,true);
@@ -130,12 +137,13 @@ public partial class MainWindow : Window
 
     private void ShowHistory(object sender, RoutedEventArgs e) => HistoryTab.IsChecked = true;
 
-    internal string Apply(Preferences next, bool credentialChanged = false)
+    internal string Apply(Preferences next, bool credentialChanged = false, SoundPack? sounds = null)
     {
         var before = Config;
         try { next.Save(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "无法写入本地设置文件。"; }
         Config = next;
+        if (sounds != null) _audio.Configure(next.Sound,sounds);
         if (before.AI.Cloud && !next.AI.Cloud && Current != null) _ = Engine.WarmUpAsync();
         App.Animate = Config.Motion && SystemParameters.ClientAreaAnimation;
         if (before.UseScreen != next.UseScreen && Current?.Window is { } target)
@@ -155,7 +163,7 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Show();
         Activate();
-        new[] { HomeTab,HistoryTab,CalTab,PrefTab,AboutTab }[tab].IsChecked = true;
+        new[] { HomeTab,HistoryTab,CalTab,PrefTab,SoundTab,AboutTab }[tab].IsChecked = true;
     }
 
     private void ToggleSeries(object sender, RoutedEventArgs e)
@@ -228,6 +236,7 @@ public partial class MainWindow : Window
     private void Tick(object? sender, EventArgs e)
     {
         if (!_started || Current is not { } session) return;
+        _audio.Update(session,_seeking || Sounds.Previewing);
         session.Preview = WindowState != WindowState.Minimized && (HomeTab.IsChecked == true || CalTab.IsChecked == true);
         var latest = session.Latest;
         if (!ReferenceEquals(_last, latest))
@@ -244,6 +253,8 @@ public partial class MainWindow : Window
 
     private void ShowState()
     {
+        SoundStatus.Text = !Config.Sound.Enabled ? "对局声音已关" :
+            Current is { IsReplay:true } && !Config.Sound.Replay ? "回放声音已关" : "对局声音已开";
         var session = Current;
         var shot = session?.Latest;
         var table = shot?.Table;
@@ -333,6 +344,8 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         _pulse.Stop();
+        Sounds.Shutdown();
+        _audio.Dispose();
         Current?.Dispose();
         _overlay.Dispose();
         _http.Dispose();

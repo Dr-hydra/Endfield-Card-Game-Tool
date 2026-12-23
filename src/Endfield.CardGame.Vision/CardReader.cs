@@ -101,7 +101,7 @@ internal sealed class CardReader(Mat frame, Mat green, Layout layout)
         return cards;
     }
 
-    public Desk DeskFor(Seat seat)
+    public bool HasPassLabel(Seat seat)
     {
         bool me = seat == Seat.Self;
         var center = seat switch { Seat.Left => 663, Seat.Right => 1257, _ => 960 };
@@ -109,9 +109,14 @@ internal sealed class CardReader(Mat frame, Mat green, Layout layout)
         var badge = new Rect(center - 58, y - 25, 116, 50);
         var caption = GlyphReader.Components(green, badge, true, 161, 26, 38)
             .Where(b => b.Width is >= 26 and <= 40 && Math.Abs(b.Y + b.Height / 2 - y) < 4).ToArray();
-        if (caption.Length == 2 && Math.Abs(caption[0].X - center + 35) < 5 &&
-            Math.Abs(caption[1].X - center - 3) < 4) return new(DeskKind.Pass, default, .95);
+        return caption.Length == 2 && Math.Abs(caption[0].X - center + 35) < 5 &&
+            Math.Abs(caption[1].X - center - 3) < 4;
+    }
 
+    public Desk DeskFor(Seat seat)
+    {
+        if (HasPassLabel(seat)) return new(DeskKind.Pass, default, .95);
+        bool me = seat == Seat.Self;
         int cx = seat switch { Seat.Left => 768, Seat.Right => 1152, _ => 960 };
         Rect search = me ? Layout.Zones[Area.Self].Box : Layout.Zones[seat == Seat.Left ? Area.Left : Area.Right].Box;
 

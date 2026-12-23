@@ -13,7 +13,7 @@ public sealed record DealStart(Seat Landlord, Cards Hand, Cards Bottom, CardCoun
         lord == Seat.Left ? 20 : 17, lord == Seat.Right ? 20 : 17);
 }
 
-public enum Evidence { Vision, Rotation, Manual, Simulation }
+public enum Evidence { Vision, Rotation, Manual, Simulation, HandDelta }
 public sealed record Turn(int Number, Seat Seat, Cards Cards, int Remaining, TimeSpan Time, Evidence Source, long Frame);
 public readonly record struct VersionKey(Guid Id, int Revision);
 public sealed record Position(VersionKey Version, DealStart Start, Cards Hand, CardCounts Counts,

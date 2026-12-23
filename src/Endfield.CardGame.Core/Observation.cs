@@ -36,6 +36,8 @@ public sealed record Observation(long Frame, TimeSpan Time, Stage Stage)
     public PointF EntryPoint { get; init; }
     public Auction? Bid { get; init; }
     public bool SelfClaimVisible { get; init; }
+    // Visible auction labels. A missing label conveys no choice.
+    public (int Self, int Left, int Right)? BidLabels { get; init; }
     public Seat? Landlord { get; init; }
     public Cards? Bottom { get; init; }
     public CardCounts Counts { get; init; } = new(-1, -1, -1);

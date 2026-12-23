@@ -31,8 +31,16 @@ internal sealed class Overlay(MainWindow host) : IDisposable
             Hide();
             return;
         }
-        _data ??= new Surface(new HudView(), true);
-        _ui ??= new Surface(new DockView(host,this), false);
+        // Window capture may fall back to desktop pixels even when UseScreen is off.
+        bool record = options.RecordOverlay && screen.Source == "窗口采集";
+        if (_data != null && _data.Recordable != record)
+        {
+            Dispose();
+            _data = _ui = null;
+            _last = null;
+        }
+        _data ??= new Surface(new HudView(), true, record);
+        _ui ??= new Surface(new DockView(host,this), false, record);
         if (screen.Source == "可见区域" && (!_data.Excluded || !_ui.Excluded))
         {
             if (!session.Paused) session.Pause("无法在截屏中排除助手，请改用窗口采集");
@@ -49,7 +57,8 @@ internal sealed class Overlay(MainWindow host) : IDisposable
         var m = new TableDisplay(screen.Table,options);
         bool compact = _folded || area.Width < 1024;
         hud.Refresh(m, _folded,area.Width);
-        dock.Refresh(m,session,screen.Message,compact);
+        string? notice = options.RecordOverlay && !record && m.State?.Alert == null ? "可见区域截屏中，悬浮层不入镜" : null;
+        dock.Refresh(m,session,screen.Message ?? notice,compact);
         _data.Place(area, options.Topmost);
         _ui.Place(BarBounds(area,options,compact,_offset),options.Topmost);
     }
@@ -113,12 +122,13 @@ internal sealed class Overlay(MainWindow host) : IDisposable
     {
         public Window Window { get; }
         public bool Excluded { get; }
+        public bool Recordable { get; }
         private readonly nint _hwnd;
         private readonly bool _passThrough;
         private Rectangle _bounds;
         private bool _top;
 
-        public Surface(FrameworkElement content, bool passThrough)
+        public Surface(FrameworkElement content, bool passThrough, bool recordable)
         {
             Window = new Window
             {
@@ -134,7 +144,8 @@ internal sealed class Overlay(MainWindow host) : IDisposable
             var styles = (int)GetWindowLongPtrW(_hwnd,ExStyle);
             SetWindowLongPtrW(_hwnd,ExStyle,styles | NoActivate | ToolWindow | (passThrough ? Transparent : 0));
             HwndSource.FromHwnd(_hwnd)?.AddHook(Filter);
-            Excluded = GameWindow.ExcludeOverlay(_hwnd);
+            Recordable = recordable;
+            Excluded = !recordable && GameWindow.ExcludeOverlay(_hwnd);
         }
 
         private nint Filter(nint handle, int message, nint wp, nint lp, ref bool handled)

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.3</Version>
+    <Version>0.2.4</Version>
     <Product>环带斗牌助手</Product>
     <AssemblyTitle>环带斗牌助手</AssemblyTitle>
     <Company>Dr-hydra</Company>
@@ -20,6 +20,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="wechat-appreciation.png" />
+    <Content Include="Music/*.mp3" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Soundboard/v????.mp3" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Endfield.CardGame.Vision/Endfield.CardGame.Vision.csproj" />
     <Content Include="../../artifacts/Models/hyperdou.onnx" Link="Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../../artifacts/Models/hyperdou.onnx')" />
     <Content Include="../../THIRD-PARTY.md;../../LICENSE" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

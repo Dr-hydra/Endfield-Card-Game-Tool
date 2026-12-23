@@ -36,6 +36,7 @@ public partial class SettingsPanel : UserControl
         Compact.IsChecked = p.Compact;
         Unplayed.IsChecked = p.ShowUnplayed;
         Screen.IsChecked = p.UseScreen;
+        RecordOverlay.IsChecked = p.RecordOverlay;
         Logs.IsChecked = p.LogEnabled;
         _resetBar = false;
     }
@@ -103,6 +104,7 @@ public partial class SettingsPanel : UserControl
                 AI = ai, Dark = Theme.SelectedIndex == 0, Opacity = OpacityLevel.Value,
                 Topmost = Top.IsChecked == true, Compact = Compact.IsChecked == true, Motion = Motion.IsChecked == true,
                 ShowUnplayed = Unplayed.IsChecked == true, UseScreen = Screen.IsChecked == true, LogEnabled = Logs.IsChecked == true,
+                RecordOverlay = RecordOverlay.IsChecked == true,
                 BarX = _resetBar ? .5 : p.BarX, BarY = _resetBar ? .913 : p.BarY
             };
             Feedback.Text = Host.Apply(next, keyChanged);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Media;
@@ -24,6 +25,15 @@ internal sealed class Session : IDisposable
     private volatile ScreenState? _latest;
     private volatile bool _hold, _disposed;
     private long _seek = -1;
+    private volatile bool _rebuilding;
+    private TableSounds _sounds = new();
+    private readonly ConcurrentQueue<TableSound> _pending = new();
+    public bool Rebuilding => _rebuilding || Interlocked.Read(ref _seek) >= 0;
+    public TableSound? TakeSound() => _pending.TryDequeue(out var cue) ? cue : null;
+    public void DiscardSounds()
+    {
+        if (!_pending.IsEmpty) _pending.Clear();
+    }
     private long _sequence;
     private int _inputEpoch;
     private int _speed = 1;
@@ -221,7 +231,7 @@ internal sealed class Session : IDisposable
             }
             var epoch = Volatile.Read(ref _inputEpoch);
             var config = _preferences;
-            var frame = _recognizer.Read(shot.Image, ++_sequence, tick, config.Layout);
+            var frame = _recognizer.Read(shot.Image, ++_sequence, tick, config.Layout, config.Sound.ReadLabels);
             bool Fresh() => Stopwatch.GetElapsedTime(0) - shot.Timestamp < TimeSpan.FromMilliseconds(350);
             bool Active() => epoch == Volatile.Read(ref _inputEpoch) && !_disposed && window.Active && Fresh() && config == _preferences && !token.IsCancellationRequested;
             string? Send(ClickIntent intent)
@@ -249,6 +259,7 @@ internal sealed class Session : IDisposable
                 state = _assistant.Observe(frame, config.AI, Active(), Send);
                 if (!_assistant.TrackingPointer) _mouse = null;
             }
+            QueueSound(state, config.Sound.Enabled && window.Active);
             Log(state);
             _latest = new(state, Preview ? Thumbnail(shot.Image) : null, geometry, tick, default, source.Name,
                 !Fresh() ? "画面延迟过高" : privilege ? "窗口权限不同，当前只可提示" : null);
@@ -272,6 +283,9 @@ internal sealed class Session : IDisposable
             long seek = Interlocked.Exchange(ref _seek, -1);
             if (seek >= 0)
             {
+                _rebuilding = true;
+                DiscardSounds();
+                _sounds = new();
                 goal = TimeSpan.FromTicks(seek);
                 if (goal < next || eof)
                 {
@@ -294,13 +308,16 @@ internal sealed class Session : IDisposable
             }
             bool seeking = next < goal;
             var config = _preferences;
-            var frame = _recognizer.Read(image, ++_sequence, reader.Time, config.Layout);
+            var frame = _recognizer.Read(image, ++_sequence, reader.Time, config.Layout,
+                config.Sound.ReadLabels && config.Sound.Replay);
             AssistantState state;
             lock (_sync)
             {
                 if (_disposed) return;
                 state = _assistant.Observe(frame, config.AI, false, null, seeking);
             }
+            QueueSound(state, !seeking && !_rebuilding && config.Sound.Enabled && config.Sound.Replay);
+            _rebuilding = seeking;
             Log(state);
             next += interval;
             if (seeking && timer.Elapsed - lastPublished < TimeSpan.FromMilliseconds(160)) continue;
@@ -310,6 +327,12 @@ internal sealed class Session : IDisposable
             var remain = interval / Speed - (timer.Elapsed - begin);
             if (!seeking && remain > TimeSpan.Zero) await Task.Delay(remain, token);
         }
+    }
+
+    private void QueueSound(AssistantState state, bool audible)
+    {
+        if (_sounds.Observe(state.Frame,state.Position) is { } cue && audible)
+            _pending.Enqueue(cue);
     }
 
     private void Log(AssistantState state)

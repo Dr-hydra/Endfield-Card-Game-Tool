@@ -291,7 +291,11 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
             }
             if ((_selection != null || _pending != null) && _transaction == null && o.Stage == Stage.Covered)
             {
-                if (_auto) Pause("牌桌被遮挡，请接管");
+                // An opponent's effect may arrive after their cards and clock.
+                // Discard the decision and require a fresh stable table before acting.
+                bool recentEffect = p.Target.Any(m => m.MayAnimate) && p.History.Length > p.Passes &&
+                    o.Time - p.History[^(p.Passes + 1)].Time <= TurnExecution.AnimationWindow;
+                if (_auto && !recentEffect) Pause("牌桌被遮挡，请接管");
                 else CancelPending();
             }
             if (_auto && canInput && !_paused && _selection != null)

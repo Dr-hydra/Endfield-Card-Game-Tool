@@ -81,6 +81,9 @@
             <Border BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="0,9,0,0">
               <StackPanel>
                 <CheckBox Content="改用可见区域截屏（只在游戏前台采集）" x:Name="Screen"/>
+                <CheckBox Content="允许录制悬浮层" x:Name="RecordOverlay"/>
+                <TextBlock Style="{StaticResource Note}" LineHeight="19" Margin="0,0,0,6" TextWrapping="Wrap"
+                           Text="录屏软件请选择「显示器采集」。助手使用可见区域截屏时，悬浮层会自动从录屏中隐藏，以免影响识别。"/>
                 <CheckBox Content="在本机记录牌局与操作日志" x:Name="Logs"/>
                 <TextBlock Style="{StaticResource Note}" LineHeight="19" Margin="0,4,0,0" Text="默认按窗口采集。日志包含点数、行动和耗时，不保存截图、昵称、UID 或密钥。"/>
               </StackPanel>

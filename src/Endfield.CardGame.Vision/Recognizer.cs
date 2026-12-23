@@ -15,7 +15,7 @@ public sealed class Recognizer
         return new CardReader(frame,green,layout).DeskFor(seat);
     }
 
-    public Observation Read(Mat image, long frameId, TimeSpan time, Layout layout)
+    public Observation Read(Mat image, long frameId, TimeSpan time, Layout layout, bool readBidLabels = false)
     {
         using var frame = layout.Normalize(image);
         using var green = frame.ExtractChannel(1);
@@ -86,12 +86,17 @@ public sealed class Recognizer
                 claim.Val1 - claim.Val2 > 15 && Bright(green,new(270,954,183,60),198) > .075 &&
                 Bright(green,new(1450,954,158,60),199) > .075;
             int Prior(Seat seat, int x) => Yellow(Mean(x,370,221,41)) ? 1 :
-                cards.DeskFor(seat).Kind == DeskKind.Pass ? 0 : -1;
+                cards.HasPassLabel(seat) ? 0 : -1;
+            bool collect = readBidLabels && bidding;
+            bool claimed = bidding && !buttons && bidClock != Seat.Self && Yellow(Mean(850,567,221,43));
+            int leftBid = buttons || collect ? Prior(Seat.Left,550) : -1;
+            int rightBid = buttons || collect ? Prior(Seat.Right,1149) : -1;
             return new(frameId,time,bidding ? Stage.Bidding : Stage.Dealing)
             {
                 Hand = dealt, Counts = counts, Clock = bidClock, Seconds = timer,
-                SelfClaimVisible = bidding && !buttons && bidClock != Seat.Self && Yellow(Mean(850,567,221,43)),
-                Bid = buttons ? new Auction(dealt!.Value, Prior(Seat.Left,550),Prior(Seat.Right,1149)) : null,
+                SelfClaimVisible = claimed,
+                BidLabels = collect ? (claimed ? 1 : cards.HasPassLabel(Seat.Self) ? 0 : -1, leftBid, rightBid) : null,
+                Bid = buttons ? new Auction(dealt!.Value, leftBid,rightBid) : null,
                 PlayPoint = layout.Map(Area.Play,1640,986), PassPoint = layout.Map(Area.Pass,293,986)
             };
         }

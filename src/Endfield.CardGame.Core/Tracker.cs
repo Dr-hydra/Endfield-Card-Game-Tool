@@ -137,6 +137,23 @@ public sealed class Tracker
             _mismatch ??= o.Time;
             if (o.Time - _mismatch > TimeSpan.FromMilliseconds(630))
             {
+                // A long animation may cover the desk after the hand has settled.
+                // Only our own hand gives exact ranks independently of the desk.
+                if (active == Seat.Self && delta >= 2 && p.Hand.Contains(o.Hand.Value) &&
+                    o.Counts.Left == p.Counts.Left && o.Counts.Right == p.Counts.Right)
+                {
+                    var played = p.Hand - o.Hand.Value;
+                    bool Consistent(Observation frame) => frame.Complete && frame.Confidence >= .64 &&
+                        frame.Bottom == p.Start.Bottom && !frame.PlayVisible && frame.Clock != Seat.Self &&
+                        frame.At(Seat.Self) is { Kind: not DeskKind.Pass } seen &&
+                        seen.Cards.Count < delta && played.Contains(seen.Cards);
+                    if (played.Count == delta && Consistent(prev) && Consistent(o) &&
+                        Rules.Parse(played).Any(m => m.MayAnimate))
+                    {
+                        Commit(active,played,o,Evidence.HandDelta);
+                        return Current;
+                    }
+                }
                 Warning = delta > 0 && desk.Cards.Count != delta
                     ? $"{active.Label()}少了 {delta} 张，桌面牌未读全"
                     : "正在重新核对余数与待压牌";

@@ -3,7 +3,7 @@
   #define InputDir "..\artifacts\publish"
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.2.3"
+  #define AppVersion "0.2.4"
 #endif
 #define AppExe "Endfield.CardGame.exe"
 #define ProjectUrl "https://github.com/Dr-hydra/Endfield-Card-Game-Tool"
@@ -44,6 +44,8 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 
 [Files]
 Source: "{#InputDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#InputDir}\Music\*.mp3"; DestDir: "{app}\Music"; Flags: ignoreversion
+Source: "{#InputDir}\Soundboard\v????.mp3"; DestDir: "{app}\Soundboard"; Flags: ignoreversion
 Source: "{#InputDir}\Models\hyperdou.onnx"; DestDir: "{app}\Models"; Flags: ignoreversion
 Source: "{#InputDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#InputDir}\Endfield.CardGame.*.json"; DestDir: "{app}"; Flags: ignoreversion

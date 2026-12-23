@@ -125,13 +125,23 @@ public class DealTests
             Parse(string.Join(' ',e.EnumerateArray().Select(i => i.GetString())));
         var deal = new Deal(DealStart.New(Enum.Parse<Seat>(game.GetProperty("landlord").GetString()!, true),
             Read(game.GetProperty("selfHandAtStart")), Read(game.GetProperty("bottom"))));
+        var sounds = new TableSounds();
+        var frame = new Observation(0,default,Stage.Playing);
+        Assert.Null(sounds.Observe(frame,deal.Current));
         foreach (var item in game.GetProperty("events").EnumerateArray())
         {
             var seat = Enum.Parse<Seat>(item[1].GetString()!, true);
             var cards = Read(item[2]);
             if (seat == Seat.Self) Assert.Contains(deal.Current.Legal(), m => m.Cards == cards);
-            deal.Commit(seat, cards, TimeSpan.FromSeconds(item[0].GetDouble()), Evidence.Simulation);
+            frame = frame with { Frame = frame.Frame + 1, Time = TimeSpan.FromSeconds(item[0].GetDouble()) };
+            deal.Commit(seat, cards, frame.Time, Evidence.Simulation, frame.Frame);
             var p = deal.Current;
+            var cue = Assert.IsType<TableSound>(sounds.Observe(frame,p));
+            Assert.Equal(seat,cue.Seat);
+            Assert.Equal(cards.Empty ? "Pass" : TableSounds.VoiceKey(p.Target[0]),cue.Voice);
+            Assert.Equal(cards.Empty ? null : p.Counts.Get(seat) switch { 1 => "Last1", 2 => "Last2", _ => null },cue.Reminder);
+            Assert.Equal(p.Won switch { true => "Win", false => "Lose", _ => null },cue.Result);
+            Assert.Null(sounds.Observe(frame,p));
             Assert.Equal(item[3].GetInt32(), p.Counts.Get(seat));
             Assert.Equal(p.Hand.Count, p.Counts.Self);
             Assert.Equal(54, p.Counts.Total() + p.Played.Count);
@@ -157,5 +167,70 @@ public class DealTests
         Assert.Single(deal.Revisions);
         Assert.NotEqual(p.Version, deal.Current.Version);
         Assert.Equal(20, deal.Current.Hand.Count);
+    }
+}
+
+public class SoundTests
+{
+    [Fact]
+    public void CustomClipsOverrideBoardBySpeakerAndGenericClipsCoverBoth()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var cache = root.CreateSubdirectory("cache");
+            foreach (var name in new[] { "v0685", "v0565", "v0754", "v0571", "v0090", "v0001" })
+                File.WriteAllBytes(Path.Combine(cache.FullName,name+".mp3"),[]);
+            var bundled = root.CreateSubdirectory("bundled");
+            foreach (var name in new[] { "v0754", "v0090", "v0720" })
+                File.WriteAllBytes(Path.Combine(bundled.FullName,name+".mp3"),[]);
+            var board = SoundPack.ReadBoard(bundled.FullName,cache.FullName);
+            Assert.Equal(7,board.Count);
+            Assert.Equal(Path.Combine(bundled.FullName,"v0754.mp3"),board.Voice("Rocket",1));
+            Assert.EndsWith("v0571.mp3",board.Voice("Rocket",2));
+            Assert.EndsWith("v0090.mp3",board.Voice("Chat",1));
+            Assert.EndsWith("v0720.mp3",board.Voice("Pass",1));
+            Assert.EndsWith("v0001.mp3",board.Voice("Chat",2));
+            foreach (var name in new[] { "女声_三.wav", "王炸.mp3", "背景音乐.mp3", "chat1.wav",
+                "m006.mp3", "m007.mp3", "m004.mp3", "紧张对局#2.wav" })
+                File.WriteAllBytes(Path.Combine(root.FullName,name),[]);
+            File.WriteAllText(Path.Combine(root.FullName,"pack.json"),
+                """{"Male.Chat":["chat1.wav","../outside.mp3"]}""");
+            var pack = SoundPack.Read(root.FullName);
+            Assert.NotNull(pack.Warning);
+            pack.FillMissing(board);
+            Assert.EndsWith("女声_三.wav",pack.Voice("Single_3",2));
+            Assert.EndsWith("v0685.mp3",pack.Voice("Single_3",1));
+            Assert.EndsWith("王炸.mp3",pack.Voice("Rocket",1));
+            Assert.EndsWith("王炸.mp3",pack.Voice("Rocket",2));
+            Assert.Null(pack.Voice("Rocket",3));
+            Assert.EndsWith("chat1.wav",pack.Voice("Chat",1));
+            Assert.EndsWith("背景音乐.mp3",pack.Pick("Music.BGM"));
+            Assert.EndsWith("m006.mp3",pack.Pick("Music.Tense"));
+            Assert.EndsWith("m007.mp3",pack.Pick("Music.Win"));
+            Assert.EndsWith("m004.mp3",pack.Pick("Music.Lose"));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void StableBidsAreAnnouncedOnceAndManualEditsStaySilent()
+    {
+        var sounds = new TableSounds();
+        var deal = DealTests.Sample();
+        var hand = deal.Current.Hand - deal.Current.Start.Bottom;
+        long frame = 0;
+        TableSound? Bid(int self,int left) => sounds.Observe(new(++frame,default,Stage.Bidding)
+            { Hand = hand, BidLabels = (self,left,-1) },null);
+        Assert.Null(Bid(-1,-1));
+        Assert.Equal("Deal",Bid(-1,-1)?.Effect);
+        Assert.Null(Bid(1,-1));
+        Assert.Equal("Bid",Bid(1,-1)?.Voice);
+        Assert.Null(Bid(1,-1));
+        Assert.Null(Bid(1,1));
+        Assert.Equal(new TableSound(Seat.Left,"Raise",null,Bidding:true),Bid(1,1));
+        Assert.Null(sounds.Observe(new(++frame,default,Stage.Playing),deal.Current));
+        deal.Commit(Seat.Self,Parse("9"),default,Evidence.Manual,++frame);
+        Assert.Null(sounds.Observe(new(frame,default,Stage.Playing),deal.Current));
     }
 }

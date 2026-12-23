@@ -9,6 +9,9 @@ public enum Kind
 
 public readonly record struct Move(Cards Cards, Kind Kind, int High, int Length = 1, Cards Wings = default)
 {
+    internal bool MayAnimate => Kind is Kind.Rocket or Kind.Bomb or Kind.Straight or Kind.Pairs
+        or Kind.Plane or Kind.PlaneSingles or Kind.PlanePairs or Kind.FourSingles or Kind.FourPairs;
+
     public string Name => Kind switch
     {
         Kind.Single => "单张", Kind.Pair => "对子", Kind.Triple => "三张", Kind.TripleSingle => "三带一",

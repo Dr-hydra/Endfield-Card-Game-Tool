@@ -31,7 +31,7 @@ public partial class HistoryPanel : UserControl
         {
             t.Number, Player = t.Seat.Label(), Move = t.Cards.Display(), t.Remaining,
             Timestamp = t.Time == TimeSpan.Zero ? "—" : t.Time.ToString(@"mm\:ss\.f"),
-            Source = t.Source switch { Evidence.Manual => "更正", Evidence.Rotation => "轮转", _ => "画面" }
+            Source = t.Source switch { Evidence.Manual => "更正", Evidence.Rotation => "轮转", Evidence.HandDelta => "手牌差", _ => "画面" }
         }).ToList();
         EmptyList.Visibility = p?.History.Length > 0 ? Visibility.Hidden : Visibility.Visible;
         Outcome.Text = p switch
