@@ -2,6 +2,7 @@
 using Endfield.CardGame.Cloud;
 using Endfield.CardGame.Core;
 using OpenCvSharp;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Vision;
 
@@ -62,7 +63,7 @@ public sealed class Recognizer
             }
         }
         if (Bright(green, new(634,493,596,53)) > .63 && Mean(23,23,150,38).Val1 < 160)
-            return noTable with { Stage = Stage.Covered, Warning = "开局、结算或确认面板" };
+            return noTable with { Stage = Stage.Covered, Warning = Tr("开局、结算或确认面板", "Start, results or confirmation panel visible") };
 
         var roles = new[] { Badge(Mean(885,861,48,39)), Badge(Mean(345,604,49,43)), Badge(Mean(1527,604,49,43)) };
         var counts = new CardCounts(
@@ -88,7 +89,7 @@ public sealed class Recognizer
         if (roles.Count(r => r == 1) != 1 || roles.Count(r => r == 0) != 2)
         {
             if (Bright(green,new(540,465,570,123)) > .38 && Mean(23,23,150,38).Val1 > 170)
-                return noTable with { Stage = Stage.Covered, Warning = "手牌被面板遮挡" };
+                return noTable with { Stage = Stage.Covered, Warning = Tr("手牌被面板遮挡", "Hand obscured by a panel") };
             if (counts.Self < 0)
                 counts = counts with { Self = GlyphReader.Number(green,new(963,862,34,37),871,19,160,out _) };
             if (counts.Self < 0 || counts.Left < 0 || counts.Right < 0) return noTable;
@@ -139,9 +140,9 @@ public sealed class Recognizer
         }
 
         var quality = new[] { mine, left, right, bottomQuality, slots.Select(s => s.Confidence).DefaultIfEmpty(1).Min() }.Min();
-        string? warning = panel ? "手牌被面板遮挡" : bottom == null ? "等待确认三张底牌" :
-            counts is { Self: < 0 } or { Left: < 0 } or { Right: < 0 } ? "余牌计数不清晰" :
-            hand == null ? "等待手牌稳定" : null;
+        string? warning = panel ? Tr("手牌被面板遮挡", "Hand obscured by a panel") : bottom == null ? Tr("等待确认三张底牌", "Checking three bonus cards") :
+            counts is { Self: < 0 } or { Left: < 0 } or { Right: < 0 } ? Tr("余牌计数不清晰", "Card counts unclear") :
+            hand == null ? Tr("等待手牌稳定", "Waiting for hand to settle") : null;
         return new(frameId,time,panel ? Stage.Covered : Stage.Playing)
         {
             Landlord = landlord, Bottom = bottom, Hand = hand, Counts = counts, Clock = clock, Seconds = seconds,

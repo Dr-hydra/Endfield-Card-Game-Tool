@@ -5,82 +5,82 @@
     <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="66"/></Grid.RowDefinitions>
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="19"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <Border Style="{StaticResource Sheet}" Padding="24,17">
+      <Border Style="{StaticResource Sheet}" Padding="24,12">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,0,7,0">
             <TextBlock Style="{StaticResource En}" Text="//  D E C I S I O N   E N G I N E"/>
-            <TextBlock Style="{StaticResource Heading}" Text="出牌决策" Margin="0,4,0,9"/>
+            <TextBlock Style="{StaticResource Heading}" Text="{DynamicResource Ui.Decision}" Margin="0,4,0,6"/>
             <ComboBox x:Name="Source" SelectionChanged="SourceChanged" Margin="0,0,0,7">
-              <ComboBoxItem>本地　/　HyperDou-Net 1.0 · CPU</ComboBoxItem>
-              <ComboBoxItem>云端　/　严格结构化输出</ComboBoxItem>
+              <ComboBoxItem Content="{DynamicResource Ui.LocalModel}"/>
+              <ComboBoxItem Content="{DynamicResource Ui.CloudModel}"/>
             </ComboBox>
-            <TextBlock x:Name="SourceHelp" Style="{StaticResource Note}" Text="离线运行，使用安装包内的模型。" LineHeight="19" Margin="0,0,0,8"/>
+            <TextBlock x:Name="SourceHelp" Style="{StaticResource Note}" Text="{DynamicResource Ui.LocalHelp}" LineHeight="19" Margin="0,0,0,8"/>
             <StackPanel x:Name="RemotePanel">
-              <TextBlock Style="{StaticResource Note}" Text="接口地址"/>
+              <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.Endpoint}"/>
               <TextBox x:Name="Endpoint" TextChanged="AddressChanged" Margin="0,5,0,7"/>
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <StackPanel>
-                  <TextBlock Style="{StaticResource Note}" Text="协议"/>
+                  <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.Protocol}"/>
                   <ComboBox x:Name="Protocol" Margin="0,5,0,7" Height="37">
                     <ComboBoxItem>Chat Completions</ComboBoxItem><ComboBoxItem>Responses</ComboBoxItem>
                   </ComboBox>
                 </StackPanel>
                 <StackPanel Grid.Column="2">
-                  <TextBlock Style="{StaticResource Note}" Text="模型名称"/>
+                  <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.Model}"/>
                   <TextBox x:Name="Model" Margin="0,5,0,7"/>
                 </StackPanel>
               </Grid>
-              <TextBlock Style="{StaticResource Note}" Text="API 密钥　/　保存在 Windows 凭据管理器"/>
+              <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.Key}"/>
               <DockPanel Margin="0,5,0,7">
-                <Button DockPanel.Dock="Right" Content="清空" Height="37" Click="ClearKey" Margin="10,0,0,0"/>
+                <Button DockPanel.Dock="Right" Content="{DynamicResource Ui.ClearKey}" Height="37" Click="ClearKey" Margin="10,0,0,0"/>
                 <PasswordBox x:Name="Secret"/>
               </DockPanel>
             </StackPanel>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <StackPanel>
-                <TextBlock Style="{StaticResource Note}" Text="云端超时（毫秒）"/>
+                <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.Timeout}"/>
                 <TextBox x:Name="Timeout" Margin="0,5,0,8"/>
               </StackPanel>
               <StackPanel Grid.Column="2">
-                <TextBlock Style="{StaticResource Note}" Text="出牌安全余量（秒）"/>
+                <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.Reserve}"/>
                 <TextBox x:Name="Reserve" Margin="0,5,0,8"/>
               </StackPanel>
             </Grid>
-            <DockPanel Margin="0,0,0,10" ToolTip="每次自动出牌或过牌前抽取一次。两项都填 0 可关闭，剩余时间较短时自动缩短。">
-              <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Text="出牌随机延迟（毫秒）" Margin="0,0,12,0"/>
-              <TextBox x:Name="DelayMin" Width="83" ToolTip="最短延迟"/>
-              <TextBlock Text="至" VerticalAlignment="Center" Margin="9,0"/>
-              <TextBox x:Name="DelayMax" Width="83" ToolTip="最长延迟"/>
-              <TextBlock Style="{StaticResource Note}" Text="均填 0 关闭" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            <DockPanel Margin="0,0,0,6" ToolTip="{DynamicResource Ui.DelayHint}">
+              <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Text="{DynamicResource Ui.Delay}" Margin="0,0,12,0"/>
+              <TextBox x:Name="DelayMin" Width="73" ToolTip="{DynamicResource Ui.Minimum}"/>
+              <TextBlock Text="{DynamicResource Ui.To}" VerticalAlignment="Center" Margin="9,0"/>
+              <TextBox x:Name="DelayMax" Width="73" ToolTip="{DynamicResource Ui.Maximum}"/>
+              <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.NoDelay}" Margin="10,0,0,0" VerticalAlignment="Center"/>
             </DockPanel>
             <DockPanel x:Name="TestRow">
-              <Button DockPanel.Dock="Left" x:Name="TestButton" Click="Test" Content="测试云端接口" Height="36"/>
-              <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="12,0,0,0" Text="仅发送一组虚构牌局和两个候选动作。"/>
+              <Button DockPanel.Dock="Left" x:Name="TestButton" Click="Test" Content="{DynamicResource Ui.Test}" Height="36"/>
+              <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="12,0,0,0" Text="{DynamicResource Ui.TestHint}"/>
             </DockPanel>
             <Border BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="0,8,0,0" Margin="0,3,0,0">
               <StackPanel>
-                <TextBlock Style="{StaticResource Heading}" Text="战术表情"/>
-                <TextBlock Style="{StaticResource Note}" Margin="0,3,0,3" Text="仅在本局自动或连打时生效，等待他人出牌时发送。"/>
+                <TextBlock Style="{StaticResource Heading}" Text="{DynamicResource Ui.Emotes}"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,3,0,3" Text="{DynamicResource Ui.EmoteHint}"/>
                 <WrapPanel>
-                  <CheckBox x:Name="Greet" Content="自动打招呼" Margin="0,6,18,6" ToolTip="开场发一次「你好」。"/>
-                  <CheckBox x:Name="Urge" Content="自动催促" Margin="0,6,18,6" ToolTip="同一回合最多发一次「请快一点」。"/>
-                  <CheckBox x:Name="React" Content="自动交流" ToolTip="根据出牌和剩余张数选择表情。"/>
+                  <CheckBox x:Name="Greet" Content="{DynamicResource Ui.Greet}" Margin="0,6,18,6" ToolTip="{DynamicResource Ui.GreetHint}"/>
+                  <CheckBox x:Name="Urge" Content="{DynamicResource Ui.Urge}" Margin="0,6,18,6" ToolTip="{DynamicResource Ui.UrgeHint}"/>
+                  <CheckBox x:Name="React" Content="{DynamicResource Ui.React}" ToolTip="{DynamicResource Ui.ReactHint}"/>
                 </WrapPanel>
                 <DockPanel Margin="0,5,0,0" IsEnabled="{Binding IsChecked,ElementName=Urge}">
-                  <TextBlock Text="催促等待时间" Width="110" VerticalAlignment="Center"/>
-                  <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" Text="{Binding Value,ElementName=WaitTime,StringFormat={}{0:0} 秒}"/>
+                  <TextBlock Text="{DynamicResource Ui.WaitTime}" Width="110" VerticalAlignment="Center"/>
+                  <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" Text="{Binding Value,ElementName=WaitTime,StringFormat={}{0:0} s}"/>
                   <Slider x:Name="WaitTime" Minimum="1" Maximum="16" TickFrequency="1" IsSnapToTickEnabled="True"/>
                 </DockPanel>
                 <DockPanel Margin="0,8,0,0" IsEnabled="{Binding IsChecked,ElementName=React}">
-                  <TextBlock Text="交流概率" Width="110" VerticalAlignment="Center"/>
+                  <TextBlock Text="{DynamicResource Ui.Chance}" Width="110" VerticalAlignment="Center"/>
                   <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" Text="{Binding Value,ElementName=ReactionRate,StringFormat={}{0:0}%}"/>
                   <Slider x:Name="ReactionRate" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"/>
                 </DockPanel>
                 <DockPanel Margin="0,8,0,0">
-                  <TextBlock Text="最短发送间隔" Width="110" VerticalAlignment="Center"/>
-                  <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" Text="{Binding Value,ElementName=Interval,StringFormat={}{0:0} 秒}"/>
+                  <TextBlock Text="{DynamicResource Ui.Interval}" Width="110" VerticalAlignment="Center"/>
+                  <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" Text="{Binding Value,ElementName=Interval,StringFormat={}{0:0} s}"/>
                   <Slider x:Name="Interval" Minimum="0" Maximum="60" TickFrequency="1" IsSnapToTickEnabled="True"/>
                 </DockPanel>
               </StackPanel>
@@ -92,26 +92,26 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,0,7,0">
             <TextBlock Style="{StaticResource En}" Text="//  O V E R L A Y   &amp;   C A P T U R E"/>
-            <TextBlock Style="{StaticResource Heading}" Text="悬浮层与采集" Margin="0,4,0,12"/>
-            <ComboBox x:Name="Theme"><ComboBoxItem>深色面板</ComboBoxItem><ComboBoxItem>浅色面板</ComboBoxItem></ComboBox>
+            <TextBlock Style="{StaticResource Heading}" Text="{DynamicResource Ui.OverlaySettings}" Margin="0,4,0,12"/>
+            <ComboBox x:Name="Theme"><ComboBoxItem Content="{DynamicResource Ui.Dark}"/><ComboBoxItem Content="{DynamicResource Ui.Light}"/></ComboBox>
             <DockPanel Margin="0,15,0,5">
-              <TextBlock Style="{StaticResource Note}" Text="不透明度" VerticalAlignment="Center"/>
+              <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.Opacity}" VerticalAlignment="Center"/>
               <TextBlock DockPanel.Dock="Right" Text="{Binding Value,ElementName=OpacityLevel,StringFormat={}{0:P0}}" Width="60" TextAlignment="Right" FontFamily="{StaticResource Display}" FontSize="16"/>
               <Slider x:Name="OpacityLevel" Minimum="0.3" Maximum="1" Margin="16,0,0,0" TickFrequency=".01"/>
             </DockPanel>
-            <CheckBox Content="紧凑显示，收起侧栏" x:Name="Compact"/>
-            <CheckBox Content="记牌表包含本人手牌" x:Name="Unplayed"/>
-            <CheckBox Content="悬浮层置顶" x:Name="Top"/>
-            <CheckBox Content="跟随系统播放界面动效" x:Name="Motion"/>
-            <Button Content="还原操作条位置" Click="ResetBar" Margin="0,6,0,12" Height="35" HorizontalAlignment="Left"/>
+            <CheckBox Content="{DynamicResource Ui.Compact}" x:Name="Compact"/>
+            <CheckBox Content="{DynamicResource Ui.Unplayed}" x:Name="Unplayed"/>
+            <CheckBox Content="{DynamicResource Ui.Top}" x:Name="Top"/>
+            <CheckBox Content="{DynamicResource Ui.Motion}" x:Name="Motion"/>
+            <Button Content="{DynamicResource Ui.ResetPosition}" Click="ResetBar" Margin="0,6,0,12" Height="35" HorizontalAlignment="Left"/>
             <Border BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="0,9,0,0">
               <StackPanel>
-                <CheckBox Content="改用可见区域截屏（只在游戏前台采集）" x:Name="Screen"/>
-                <CheckBox Content="允许录制悬浮层" x:Name="RecordOverlay"/>
+                <CheckBox Content="{DynamicResource Ui.Screen}" x:Name="Screen"/>
+                <CheckBox Content="{DynamicResource Ui.Record}" x:Name="RecordOverlay"/>
                 <TextBlock Style="{StaticResource Note}" LineHeight="19" Margin="0,0,0,6" TextWrapping="Wrap"
-                           Text="录屏软件请选择「显示器采集」。助手使用可见区域截屏时，悬浮层会自动从录屏中隐藏，以免影响识别。"/>
-                <CheckBox Content="在本机记录牌局与操作日志" x:Name="Logs"/>
-                <TextBlock Style="{StaticResource Note}" LineHeight="19" Margin="0,4,0,0" Text="默认按窗口采集。日志包含点数、行动和耗时，不保存截图、昵称、UID 或密钥。"/>
+                           Text="{DynamicResource Ui.RecordHint}"/>
+                <CheckBox Content="{DynamicResource Ui.Logs}" x:Name="Logs"/>
+                <TextBlock Style="{StaticResource Note}" LineHeight="19" Margin="0,4,0,0" Text="{DynamicResource Ui.LogHint}"/>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -119,9 +119,9 @@
       </Border>
     </Grid>
     <DockPanel Grid.Row="1" LastChildFill="True" Margin="0,15,0,0">
-      <Button DockPanel.Dock="Right" Content="保存并应用" Style="{StaticResource Primary}" Click="Save" Width="174" Height="47"/>
-      <Button DockPanel.Dock="Right" Content="还原修改" Click="Reload" Margin="0,0,12,0" Height="47"/>
-      <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="0,0,20,0" x:Name="Feedback" Text="切换 AI 来源会取消当前请求。修改采集方式后会重新连接窗口。"/>
+      <Button DockPanel.Dock="Right" Content="{DynamicResource Ui.Save}" Style="{StaticResource Primary}" Click="Save" Width="174" Height="47"/>
+      <Button DockPanel.Dock="Right" Content="{DynamicResource Ui.Revert}" Click="Reload" Margin="0,0,12,0" Height="47"/>
+      <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="0,0,20,0" x:Name="Feedback" Text="{DynamicResource Ui.SettingsHint}"/>
     </DockPanel>
   </Grid>
 </UserControl>

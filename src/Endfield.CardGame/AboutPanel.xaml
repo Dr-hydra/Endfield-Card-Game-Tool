@@ -11,14 +11,14 @@
           <StackPanel Margin="24,18">
             <TextBlock Text="//  P R O J E C T" Style="{StaticResource En}" Foreground="{StaticResource Accent}"/>
             <StackPanel Orientation="Horizontal" Margin="0,4,0,5">
-              <TextBlock Text="环带斗牌助手" FontSize="27" FontWeight="Bold"/>
+              <TextBlock Text="{DynamicResource Ui.AppTitle}" FontSize="27" FontWeight="Bold"/>
               <TextBlock x:Name="VersionLabel" FontSize="18" FontFamily="{StaticResource Display}" Foreground="{StaticResource Accent}" Margin="13,0,0,3" VerticalAlignment="Bottom"/>
             </StackPanel>
             <TextBlock x:Name="Address" FontFamily="{StaticResource Display}" FontSize="15" Foreground="#E4E5E2" TextTrimming="CharacterEllipsis"/>
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-              <Button Content="GitHub 仓库  ↗" Style="{StaticResource Primary}" Click="OpenProject" Height="35"/>
-              <Button Content="复制地址" Margin="8,0,0,0" Click="CopyProject" Height="35"/>
-              <Button Content="反馈问题  ↗" Margin="8,0,0,0" Click="OpenIssues" Height="35"/>
+              <Button Content="{DynamicResource Ui.Repository}" Style="{StaticResource Primary}" Click="OpenProject" Height="35"/>
+              <Button Content="{DynamicResource Ui.CopyLink}" Margin="8,0,0,0" Click="CopyProject" Height="35"/>
+              <Button Content="{DynamicResource Ui.Issues}" Margin="8,0,0,0" Click="OpenIssues" Height="35"/>
               <Button Content="AGPL-3.0  ↗" Margin="8,0,0,0" Click="OpenLicense" Height="35"/>
             </StackPanel>
           </StackPanel>
@@ -28,15 +28,15 @@
         <StackPanel>
           <TextBlock Style="{StaticResource En}" Text="//  A U T H O R    &amp;    C O M M U N I T Y"/>
           <DockPanel Margin="0,5,0,15">
-            <Button DockPanel.Dock="Right" Content="复制群号" Click="CopyGroup" Height="33" Margin="12,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="{DynamicResource Ui.CopyGroup}" Click="CopyGroup" Height="33" Margin="12,0,0,0"/>
             <TextBlock x:Name="GroupNumber" DockPanel.Dock="Right" Style="{StaticResource Numeric}" FontSize="19" VerticalAlignment="Center"/>
-            <TextBlock Text="QQ群" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource Muted}"/>
+            <TextBlock Text="{DynamicResource Ui.Group}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{StaticResource Muted}"/>
             <TextBlock Text="Dr-hydra" Style="{StaticResource Numeric}" FontSize="27" FontWeight="Bold" VerticalAlignment="Center"/>
           </DockPanel>
           <UniformGrid Columns="4">
             <Button Content="GitHub  ↗" Click="OpenLink" Tag="https://github.com/Dr-hydra" Margin="0,0,6,0"/>
-            <Button Content="B 站  ↗" Click="OpenLink" Tag="https://space.bilibili.com/441133155" Margin="2,0,4,0"/>
-            <Button Content="小黑盒  ↗" Click="OpenLink" Tag="https://www.xiaoheihe.cn/app/user/profile/38080236" Margin="4,0,2,0"/>
+            <Button Content="{DynamicResource Ui.Bilibili}" Click="OpenLink" Tag="https://space.bilibili.com/441133155" Margin="2,0,4,0"/>
+            <Button Content="{DynamicResource Ui.Heybox}" Click="OpenLink" Tag="https://www.xiaoheihe.cn/app/user/profile/38080236" Margin="4,0,2,0"/>
             <Button Content="Discord  ↗" Click="OpenLink" Tag="https://discord.gg/F49akXaxy8" Margin="6,0,0,0"/>
           </UniformGrid>
         </StackPanel>
@@ -45,10 +45,10 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,0,6,0">
             <TextBlock Style="{StaticResource En}" Text="//  D I S C L A I M E R"/>
-            <TextBlock Style="{StaticResource Heading}" FontSize="20" Margin="0,4,0,10" Text="风险与免责声明"/>
-            <TextBlock TextWrapping="Wrap" LineHeight="22" Text="本项目为独立的非官方工具，与鹰角网络、峘形山工作室及 GRYPHLINE 无关。游戏名称、商标和美术资源归各自权利人所有。"/>
-            <TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,7,0,0" Text="助手会识别游戏画面，自动模式会移动鼠标并点击。画面遮挡或游戏更新可能导致误操作。请遵守游戏规则和服务条款，自行评估账号限制等风险。作者不保证识别准确率、胜率或账号安全。"/>
-            <TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,7,0,0" Text="云端模式会向你指定的服务发送手牌、公开牌局及候选动作。请确认服务可信，留意其数据政策与费用。"/>
+            <TextBlock Style="{StaticResource Heading}" FontSize="20" Margin="0,4,0,10" Text="{DynamicResource Ui.Disclaimer}"/>
+            <TextBlock TextWrapping="Wrap" LineHeight="22" Text="{DynamicResource Ui.Unofficial}"/>
+            <TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,7,0,0" Text="{DynamicResource Ui.InputRisk}"/>
+            <TextBlock TextWrapping="Wrap" LineHeight="22" Margin="0,7,0,0" Text="{DynamicResource Ui.CloudRisk}"/>
           </StackPanel>
         </ScrollViewer>
       </Border>
@@ -58,19 +58,19 @@
         <Grid.RowDefinitions><RowDefinition Height="74"/><RowDefinition/><RowDefinition Height="158"/></Grid.RowDefinitions>
         <StackPanel>
           <TextBlock Style="{StaticResource En}" Text="//  S U P P O R T"/>
-          <TextBlock Style="{StaticResource Heading}" Text="给作者充一点 Token" Margin="0,5,0,0"/>
+          <TextBlock Style="{StaticResource Heading}" Text="{DynamicResource Ui.Support}" Margin="0,5,0,0"/>
         </StackPanel>
         <Grid Grid.Row="1" Background="White">
-          <Image Source="wechat-appreciation.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="微信赞赏码"/>
+          <Image Source="wechat-appreciation.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="{DynamicResource Ui.WechatCode}"/>
         </Grid>
         <StackPanel Grid.Row="2" VerticalAlignment="Bottom">
-          <Button Content="保存微信赞赏码" Style="{StaticResource Solid}" Click="SaveCode" Margin="0,0,0,9"/>
+          <Button Content="{DynamicResource Ui.SaveCode}" Style="{StaticResource Solid}" Click="SaveCode" Margin="0,0,0,9"/>
           <UniformGrid Columns="3">
-            <Button Content="爱发电 ↗" Click="OpenLink" Tag="https://afdian.com/u/e9a7e6ac6fa411ed980752540025c377" Margin="0,0,6,0" Padding="0"/>
+            <Button Content="{DynamicResource Ui.Afdian}" Click="OpenLink" Tag="https://afdian.com/u/e9a7e6ac6fa411ed980752540025c377" Margin="0,0,6,0" Padding="0"/>
             <Button Content="PayPal ↗" Click="OpenLink" Tag="https://paypal.me/hydra405" Margin="2,0,4,0" Padding="0"/>
             <Button Content="Ko-fi ↗" Click="OpenLink" Tag="https://ko-fi.com/hydra405" Margin="4,0,0,0" Padding="0"/>
           </UniformGrid>
-          <TextBlock Style="{StaticResource Note}" Margin="0,15,0,0" TextAlignment="Center" x:Name="Feedback" Text="赞助完全自愿，所有功能均可免费使用。"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,15,0,0" TextAlignment="Center" x:Name="Feedback" Text="{DynamicResource Ui.OptionalSupport}"/>
         </StackPanel>
       </Grid>
     </Border>

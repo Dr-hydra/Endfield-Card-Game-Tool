@@ -117,6 +117,7 @@ public class DealTests
     [Theory]
     [InlineData(0, 25)]
     [InlineData(1, 16)]
+    [InlineData(2, 46)]
     public void ReplayLedger(int index, int length)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "games.json")));
@@ -150,6 +151,25 @@ public class DealTests
         Assert.Equal(length, deal.Current.History.Length);
         Assert.Equal(game.GetProperty("selfWon").GetBoolean(), deal.Current.Won);
         Assert.Empty(deal.Current.Legal());
+    }
+
+    [Fact]
+    public void HistoryEditsAcceptMixedLanguagesAfterSwitching()
+    {
+        var deal = Sample();
+        foreach (var entry in new[] { "You: SJ 大王", "左侧：过牌", "right  Pass" })
+        {
+            var line = entry;
+            var seat = Seats.ReadPrefix(ref line);
+            Assert.NotNull(seat);
+            Assert.Equal(deal.Current.Active, seat);
+            deal.Commit(seat.Value, Parse(line), default, Evidence.Manual);
+        }
+        Assert.Equal(Seat.Self, deal.Current.Active);
+        Assert.True(Parse("Stand").Empty);
+        Assert.True(Parse("Forfeit").Empty);
+        Assert.Equal(Parse("SJ BJ"), deal.Current.Played);
+        Assert.Equal(new[] { "BJ", "SJ" }, deal.Current.Played.Tokens());
     }
 
     [Fact]
@@ -191,7 +211,7 @@ public class SoundTests
             Assert.EndsWith("v0090.mp3",board.Voice("Chat",1));
             Assert.EndsWith("v0720.mp3",board.Voice("Pass",1));
             Assert.EndsWith("v0001.mp3",board.Voice("Chat",2));
-            foreach (var name in new[] { "女声_三.wav", "王炸.mp3", "背景音乐.mp3", "chat1.wav",
+            foreach (var name in new[] { "女声_三.wav", "男声_小王.wav", "Female_Pair_K.wav", "王炸.mp3", "背景音乐.mp3", "chat1.wav",
                 "m006.mp3", "m007.mp3", "m004.mp3", "紧张对局#2.wav" })
                 File.WriteAllBytes(Path.Combine(root.FullName,name),[]);
             File.WriteAllText(Path.Combine(root.FullName,"pack.json"),
@@ -200,6 +220,8 @@ public class SoundTests
             Assert.NotNull(pack.Warning);
             pack.FillMissing(board);
             Assert.EndsWith("女声_三.wav",pack.Voice("Single_3",2));
+            Assert.EndsWith("男声_小王.wav",pack.Voice("Single_SJ",1));
+            Assert.EndsWith("Female_Pair_K.wav",pack.Voice("Pair_K",2));
             Assert.EndsWith("v0685.mp3",pack.Voice("Single_3",1));
             Assert.EndsWith("王炸.mp3",pack.Voice("Rocket",1));
             Assert.EndsWith("王炸.mp3",pack.Voice("Rocket",2));

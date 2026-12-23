@@ -6,6 +6,7 @@ using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
 using Windows.Graphics.Imaging;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Vision;
 
@@ -37,7 +38,7 @@ public sealed class WindowCapture : IWindowCapture
 
     public WindowCapture(GameWindow window)
     {
-        if (!GraphicsCaptureSession.IsSupported()) throw new NotSupportedException("此系统无法采集窗口。");
+        if (!GraphicsCaptureSession.IsSupported()) throw new NotSupportedException(Tr("此系统无法采集窗口。", "Window capture unavailable on this system."));
         _window = window;
         _item = CreateItem(window.Handle);
         _size = _item.Size;

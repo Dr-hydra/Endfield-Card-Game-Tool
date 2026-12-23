@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Endfield.CardGame.Cloud;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Core;
 
@@ -95,7 +96,7 @@ public sealed class Tracker
             o.Hand == null || prev.Hand != o.Hand) return Current;
         if (o.Bottom != null && p.Start.Bottom != o.Bottom)
         {
-            Warning = "底牌与本局不符";
+            Warning = Tr("底牌与本局不符", "Bonus cards do not match this game");
             return Current;
         }
 
@@ -155,8 +156,8 @@ public sealed class Tracker
                     }
                 }
                 Warning = delta > 0 && desk.Cards.Count != delta
-                    ? $"{active.Label()}少了 {delta} 张，桌面牌未读全"
-                    : "正在重新核对余数与待压牌";
+                    ? (English ? $"{active.Label()} played {delta} cards. Could not read all ranks." : $"{active.Label()}少了 {delta} 张，桌面牌未读全")
+                    : Tr("正在重新核对余数与待压牌", "Rechecking counts and previous play");
                 if (o.Complete && prev.Complete && o.Clock == prev.Clock && o.Clock != null &&
                     o.Bottom == prev.Bottom && p.Hand.Contains(o.Hand.Value) &&
                     o.Counts.Left <= p.Counts.Left && o.Counts.Right <= p.Counts.Right &&

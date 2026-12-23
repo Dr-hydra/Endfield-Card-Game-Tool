@@ -6,6 +6,7 @@ using System.Windows.Media.Animation;
 using Endfield.CardGame.Core;
 using Endfield.CardGame.Vision;
 using Rectangle = System.Drawing.Rectangle;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
@@ -43,7 +44,7 @@ internal sealed class Overlay(MainWindow host) : IDisposable
         _ui ??= new Surface(new DockView(host,this), false, record);
         if (screen.Source == "可见区域" && (!_data.Excluded || !_ui.Excluded))
         {
-            if (!session.Paused) session.Pause("无法在截屏中排除助手，请改用窗口采集");
+            if (!session.Paused) session.Pause(Tr("无法在截屏中排除助手，请改用窗口采集", "Cannot hide the overlay from screenshots. Switch to window capture."));
             Hide();
             return;
         }
@@ -57,7 +58,7 @@ internal sealed class Overlay(MainWindow host) : IDisposable
         var m = new TableDisplay(screen.Table,options);
         bool compact = _folded || area.Width < 1024;
         hud.Refresh(m, _folded,area.Width);
-        string? notice = options.RecordOverlay && !record && m.State?.Alert == null ? "可见区域截屏中，悬浮层不入镜" : null;
+        string? notice = options.RecordOverlay && !record && m.State?.Alert == null ? Tr("可见区域截屏中，悬浮层不入镜", "Screen capture hides the overlay from recordings") : null;
         dock.Refresh(m,session,screen.Message ?? notice,compact);
         _data.Place(area, options.Topmost);
         _ui.Place(BarBounds(area,options,compact,_offset),options.Topmost);
@@ -135,9 +136,9 @@ internal sealed class Overlay(MainWindow host) : IDisposable
                 Content = content, WindowStyle = WindowStyle.None, ShowActivated = false, ShowInTaskbar = false,
                 Focusable = false, IsHitTestVisible = !passThrough, ResizeMode = ResizeMode.NoResize,
                 Background = System.Windows.Media.Brushes.Transparent, AllowsTransparency = true,
-                Title = passThrough ? "环带斗牌 · 数据" : "环带斗牌 · 操作",
                 WindowStartupLocation = WindowStartupLocation.Manual, Width = 1, Height = 1
             };
+            Window.SetResourceReference(Window.TitleProperty, passThrough ? "Ui.OverlayData" : "Ui.OverlayControls");
             _passThrough = passThrough;
             _hwnd = new WindowInteropHelper(Window).EnsureHandle();
             const int ExStyle = -20, NoActivate = 0x08000000, ToolWindow = 0x80, Transparent = 0x20;

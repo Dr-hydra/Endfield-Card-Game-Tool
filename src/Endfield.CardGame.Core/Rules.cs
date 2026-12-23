@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using static Endfield.CardGame.UiText;
+
 namespace Endfield.CardGame.Core;
 
 public enum Kind
@@ -14,10 +16,21 @@ public readonly record struct Move(Cards Cards, Kind Kind, int High, int Length 
 
     public string Name => Kind switch
     {
-        Kind.Single => "单张", Kind.Pair => "对子", Kind.Triple => "三张", Kind.TripleSingle => "三带一",
-        Kind.TriplePair => "三带一对", Kind.Straight => "顺子", Kind.Pairs => "连对", Kind.Plane => "飞机",
-        Kind.PlaneSingles => "飞机带单", Kind.PlanePairs => "飞机带对", Kind.FourSingles => "四带二",
-        Kind.FourPairs => "四带两对", Kind.Bomb => "炸弹", Kind.Rocket => "火箭", _ => "过牌"
+        Kind.Single => Tr("单张", "Single"),
+        Kind.Pair => Tr("对子", "Pair"),
+        Kind.Triple => Tr("三张", "Triple"),
+        Kind.TripleSingle => Tr("三带一", "Triple + single"),
+        Kind.TriplePair => Tr("三带一对", "Triple + pair"),
+        Kind.Straight => Tr("顺子", "Straight"),
+        Kind.Pairs => Tr("连对", "Pair straight"),
+        Kind.Plane => Tr("飞机", "Airplane"),
+        Kind.PlaneSingles => Tr("飞机带单", "Airplane + singles"),
+        Kind.PlanePairs => Tr("飞机带对", "Airplane + pairs"),
+        Kind.FourSingles => Tr("四带二", "Four + two"),
+        Kind.FourPairs => Tr("四带两对", "Four + two pairs"),
+        Kind.Bomb => Tr("炸弹", "Bomb"),
+        Kind.Rocket => Tr("火箭", "Rocket"),
+        _ => Tr("过牌", "Pass")
     };
     public bool Beats(Move target) => Kind != Kind.Pass && target.Kind != Kind.Rocket &&
         (target.Kind == Kind.Pass || Kind == Kind.Rocket || (Kind == Kind.Bomb && target.Kind != Kind.Bomb)

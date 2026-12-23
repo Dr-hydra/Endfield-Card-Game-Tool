@@ -28,9 +28,9 @@
         </Canvas>
         <Path Data="M0,17 V0 H17 M0,355 V372 H17 M680,0 H697 V17 M680,372 H697 V355" Canvas.Left="26" Canvas.Top="25" Stroke="#8A8D8B" StrokeThickness="1.5"/>
         <TextBlock Text="0 1   /   S T A N D B Y" Style="{StaticResource En}" Canvas.Left="57" Canvas.Top="122"/>
-        <TextBlock Text="等待连接" FontSize="47" FontWeight="Bold" Canvas.Left="54" Canvas.Top="141"/>
+        <TextBlock Text="{DynamicResource Ui.Standby}" FontSize="47" FontWeight="Bold" Canvas.Left="54" Canvas.Top="141"/>
         <Rectangle Fill="{StaticResource Ink}" Width="44" Height="4" Canvas.Left="57" Canvas.Top="217"/>
-        <TextBlock Text="选择游戏窗口并连接，&#x0a;或打开录像回看牌局。" FontSize="17" LineHeight="27" Foreground="#53565B" Canvas.Left="56" Canvas.Top="241"/>
+        <TextBlock Text="{DynamicResource Ui.StandbyHint}" FontSize="17" LineHeight="27" Foreground="#53565B" Canvas.Left="56" Canvas.Top="241"/>
         <Path Fill="{StaticResource Ink}" Data="M0,0 H6 L0,10 H-6Z M10,0 H16 L10,10 H4Z M20,0 H26 L20,10 H14Z" Canvas.Left="64" Canvas.Top="361"/>
         <TextBlock Text="5 4   /   0 3" Style="{StaticResource En}" Canvas.Left="601" Canvas.Top="357"/>
       </Canvas>

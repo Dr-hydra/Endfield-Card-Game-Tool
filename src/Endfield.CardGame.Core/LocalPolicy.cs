@@ -2,6 +2,7 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Endfield.CardGame.Cloud;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Core;
 
@@ -24,7 +25,7 @@ internal static class Inference
     {
         using var results = model.Run(inputs);
         var scores = results.Single().AsTensor<float>().ToArray();
-        if (scores.Any(x => !float.IsFinite(x))) throw new InvalidDataException("模型评分无效。");
+        if (scores.Any(x => !float.IsFinite(x))) throw new InvalidDataException(Tr("模型评分无效。", "Invalid model scores."));
         return scores;
     }
 
@@ -72,7 +73,7 @@ public sealed class DouZeroPolicy(string folder) : ILocalPolicy
         }
 
         Write(p.Hand);
-        Write(p.Outside ?? throw new InvalidOperationException("历史不完整，无法还原模型输入。"));
+        Write(p.Outside ?? throw new InvalidOperationException(Tr("历史不完整，无法还原模型输入。", "Cannot reconstruct the model input from partial history.")));
         if (p.Landlord == Seat.Self)
         {
             Write(p.ToBeat);

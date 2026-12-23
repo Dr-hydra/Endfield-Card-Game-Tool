@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Endfield.CardGame.Cloud;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Core;
 
@@ -51,12 +52,12 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
     public bool HasTransaction => _transaction != null;
     public IReadOnlyList<Position> Corrections => _tracker.Game?.Revisions ?? [];
 
-    public void Pause(string reason = "已暂停，可手动接管")
+    public void Pause(string? reason = null)
     {
         _emotes.Cancel();
         CancelPending();
         _paused = true;
-        _fault = reason;
+        _fault = reason ?? Tr("已暂停，可手动接管", "Paused. You can take over.");
     }
 
     public void Resume()
@@ -92,7 +93,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
     {
         _auto = false;
         _run = null;
-        Pause("记录已修改，请核对后恢复");
+        Pause(Tr("记录已修改，请核对后恢复", "History updated. Check before resuming."));
         _tracker.Revise(start, events);
     }
 
@@ -147,17 +148,17 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         if (_bidSeen >= o.Time) return;
         _bidSeen = o.Time;
         int seconds = o.Seconds.Value;
-        if (seconds <= options.ReserveSeconds + .4) { Pause("夺权剩余时间不足"); return; }
+        if (seconds <= options.ReserveSeconds + .4) { Pause(Tr("夺权剩余时间不足", "Too little time left to bid")); return; }
         double stableMs = (o.Time - _bidSince).TotalMilliseconds;
         if (_bidSent is { } sent)
         {
             // Never repeat a stale decision across a changed bid or a frozen countdown.
-            if (bid != sent.Bid || seconds > sent.Seconds) { Pause("争夺局面已变化，请确认后恢复"); return; }
+            if (bid != sent.Bid || seconds > sent.Seconds) { Pause(Tr("争夺局面已变化，请确认后恢复", "Bidding changed. Check before resuming.")); return; }
             var wait = (o.Time - sent.SentAt).TotalMilliseconds;
             if (stableMs < 260 || wait < (sent.Attempt == 1 ? 680 : 820)) return;
             if (sent.Attempt >= 3 || wait >= 1650)
             {
-                Pause("未收到叫抢反馈，请确认后恢复");
+                Pause(Tr("未收到叫抢反馈，请确认后恢复", "Bid not confirmed. Check before resuming."));
                 return;
             }
             if (seconds == sent.Seconds) return;
@@ -177,7 +178,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         catch (Exception ex)
         {
             Pause(ex is InvalidDataException or TimeoutException or InvalidOperationException or FileNotFoundException ?
-                ex.Message : "叫抢决策失败，请检查模型或服务");
+                ex.Message : Tr("叫抢决策失败，请检查模型或服务", "Bid failed. Check the model or service."));
             return;
         }
         _bidStop?.Dispose();
@@ -218,7 +219,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         ObserveClaim(o);
         var p = _tracker.Push(o);
         bool canInput = authorized && !replay && click != null;
-        if (_auto && !_paused && !canInput) Pause("窗口失焦，自动已暂停");
+        if (_auto && !_paused && !canInput) Pause(Tr("窗口失焦，自动已暂停", "Window lost focus. Auto play paused."));
         if (_auto && _run != null)
         {
             var navigation = _run.Next(o,p,canInput && !_paused);
@@ -251,7 +252,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         }
         if (p?.Version != _version)
         {
-            if (_transaction != null && !_transaction.Submitted) Pause("局面已变化，已交还控制");
+            if (_transaction != null && !_transaction.Submitted) Pause(Tr("局面已变化，已交还控制", "Table changed. Control returned to you."));
             CancelPending();
             _version = p?.Version;
         }
@@ -286,11 +287,11 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
                         }
                     }
                 }
-                catch (HttpRequestException ex) { Pause(ex.StatusCode is { } c ? $"云端返回 HTTP {(int)c}" : "无法连接云端"); }
+                catch (HttpRequestException ex) { Pause(ex.StatusCode is { } c ? (English ? $"Cloud returned HTTP {(int)c}" : $"云端返回 HTTP {(int)c}") : Tr("无法连接云端", "Cannot connect to cloud")); }
                 catch (Exception ex)
                 {
                     Pause(ex is InvalidDataException or InvalidOperationException or TimeoutException or FileNotFoundException
-                        ? ex.Message : "决策失败，请检查模型或服务设置");
+                        ? ex.Message : Tr("决策失败，请检查模型或服务设置", "Decision failed. Check the model or service settings."));
                 }
             }
             if ((_selection != null || _pending != null) && _transaction == null && o.Stage == Stage.Covered)
@@ -299,7 +300,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
                 // Discard the decision and require a fresh stable table before acting.
                 bool recentEffect = p.Target.Any(m => m.MayAnimate) && p.History.Length > p.Passes &&
                     o.Time - p.History[^(p.Passes + 1)].Time <= TurnExecution.AnimationWindow;
-                if (_auto && !recentEffect) Pause("牌桌被遮挡，请接管");
+                if (_auto && !recentEffect) Pause(Tr("牌桌被遮挡，请接管", "Table blocked. Please take over."));
                 else CancelPending();
             }
             if (_auto && canInput && !_paused && _selection != null)
@@ -313,7 +314,7 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
                     _delayMs = (int)Math.Min(_delayMs,elapsed+slack);
                     _delaying = elapsed < _delayMs;
                     if (o.Stage == Stage.Playing && o.Clock == Seat.Self && !o.Selected.Empty)
-                        Pause("检测到手动选牌，已交还控制");
+                        Pause(Tr("检测到手动选牌，已交还控制", "Manual selection detected. Control returned to you."));
                 }
                 if (!_paused && !_delaying && _transaction == null && _tracker.Ready && _selection != null)
                     _transaction = new TurnExecution(p, _selection, options.ReserveSeconds);
@@ -345,31 +346,31 @@ public sealed class Assistant(Decisions engine, bool replay) : IDisposable
         else _emotes.Cancel();
 
         var alert = _fault ?? _tracker.Warning ?? o.Warning ??
-            (_waiting && (o.Time - _waitSince).TotalSeconds > 1.2 ? "等待可靠的牌面，当前不点击" : null);
-        var text = p?.Won is { } won && !_tracker.Outside ? (won ? "本方胜利" : "本方落败") :
+            (_waiting && (o.Time - _waitSince).TotalSeconds > 1.2 ? Tr("等待可靠的牌面，当前不点击", "Waiting for a clear view. Clicks on hold.") : null);
+        var text = p?.Won is { } won && !_tracker.Outside ? (won ? Tr("本方胜利", "Victory") : Tr("本方落败", "Defeat")) :
             o.Stage switch
             {
-                Stage.Dealing => "正在发牌", Stage.Bidding => "等待身份确定", Stage.Covered => "等待牌桌恢复",
-                Stage.Result => p?.Won is { } v ? (v ? "本方胜利" : "本方落败") : "结算",
-                Stage.Lobby => "等待牌桌",
-                _ when p == null || _tracker.Outside => "正在核对牌局",
+                Stage.Dealing => Tr("正在发牌", "Dealing"), Stage.Bidding => Tr("等待身份确定", "Waiting for roles"), Stage.Covered => Tr("等待牌桌恢复", "Table blocked"),
+                Stage.Result => p?.Won is { } v ? (v ? Tr("本方胜利", "Victory") : Tr("本方落败", "Defeat")) : Tr("结算", "Results"),
+                Stage.Lobby => Tr("等待牌桌", "Waiting for table"),
+                _ when p == null || _tracker.Outside => Tr("正在核对牌局", "Checking table"),
                 _ when _transaction != null => _transaction.Status,
-                _ when _pending != null => "正在决策",
-                _ when _delaying => "准备出牌",
-                _ when _tracker.Ready => "轮到本人",
-                _ => o.Clock is { } seat ? $"轮到{seat.Label()}" : "等待轮转"
+                _ when _pending != null => Tr("正在决策", "Thinking"),
+                _ when _delaying => Tr("准备出牌", "Preparing move"),
+                _ when _tracker.Ready => Tr("轮到本人", "Your turn"),
+                _ => o.Clock is { } seat ? (English ? $"{seat.Label()} to play" : $"轮到{seat.Label()}") : Tr("等待轮转", "Waiting for turn")
             };
-        if (_emotes.Pending) text = "正在发表情";
+        if (_emotes.Pending) text = Tr("正在发表情", "Sending emote");
         else if (Series?.Complete == true && (o.Stage == Stage.Result || p?.Finished == true)) text = Series.Label;
         else if (o.Entry != Entry.None) text = o.Entry switch
         {
-            Entry.Home => "活动主页", Entry.ChooseMode => "选择环带斗牌", Entry.Match => "进入匹配",
-            Entry.Matching => "正在匹配", _ => "对局结算"
+            Entry.Home => Tr("活动主页", "Event lobby"), Entry.ChooseMode => Tr("选择环带斗牌", "Selecting card game"), Entry.Match => Tr("进入匹配", "Joining queue"),
+            Entry.Matching => Tr("正在匹配", "Matchmaking"), _ => Tr("对局结算", "Results")
         };
         else if (o.Bid != null && _auto)
         {
-            var stage = _auction?.Rebid == true ? "再次争夺" : "首次叫抢";
-            text = _bidSent is { } sentBid ? $"{stage} · {(sentBid.Take ? "夺权" : "放弃")}" : $"{stage}决策中";
+            var stage = _auction?.Rebid == true ? Tr("再次争夺", "Rebid") : Tr("首次叫抢", "Bid");
+            text = _bidSent is { } sentBid ? $"{stage} · {(sentBid.Take ? Tr("夺权", "Coup") : Tr("放弃", "Forfeit"))}" : (English ? $"{stage} pending" : $"{stage}决策中");
         }
         return new(p, o, _tracker.Ready, _paused, _auto, _pending != null || _bidRequest != null,
             _tracker.Ready && !_paused && !_tracker.Outside ? _selection : null, text, alert, _tracker.Outside, Series, _delayMs, _newBid);

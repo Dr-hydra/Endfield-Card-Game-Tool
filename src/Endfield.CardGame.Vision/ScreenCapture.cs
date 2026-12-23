@@ -4,6 +4,7 @@ using OpenCvSharp;
 using Windows.Win32;
 using Windows.Win32.Graphics.Gdi;
 using static Windows.Win32.PInvoke;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Vision;
 
@@ -34,7 +35,7 @@ public sealed class ScreenCapture(GameWindow window) : IWindowCapture
         try
         {
             if (pixels == null || !BitBlt(dc, 0, 0, area.Width, area.Height, source, area.X, area.Y, ROP_CODE.SRCCOPY))
-                throw new InvalidOperationException("屏幕截图失败");
+                throw new InvalidOperationException(Tr("屏幕截图失败", "Screenshot failed"));
             using var buffer = Mat.FromPixelData(area.Height, area.Width, MatType.CV_8UC4, (nint)pixels);
             if (!window.Active || geometry != window.Geometry()) return Task.FromResult<Captured?>(null);
             return Task.FromResult<Captured?>(new(buffer.CvtColor(ColorConversionCodes.BGRA2BGR), geometry, stamp));

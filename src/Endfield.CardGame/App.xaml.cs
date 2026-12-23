@@ -10,6 +10,21 @@ public partial class App : Application
 {
     public static bool Animate { get; set; } = SystemParameters.ClientAreaAnimation;
 
+    private ResourceDictionary? _language;
+
+    internal void SetLanguage(bool english)
+    {
+        var language = new ResourceDictionary
+        {
+            Source = new Uri($"/Endfield.CardGame;component/Languages/{(english ? "en" : "zh")}.xaml", UriKind.Relative)
+        };
+        UiText.English = english;
+        var dictionaries = Resources.MergedDictionaries;
+        if (_language == null) dictionaries.Add(language);
+        else dictionaries[dictionaries.IndexOf(_language)] = language;
+        _language = language;
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);

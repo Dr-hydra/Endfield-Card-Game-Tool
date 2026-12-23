@@ -33,9 +33,9 @@
           <Grid Height="54">
             <StackPanel>
               <TextBlock Style="{StaticResource Overline}" Text="//  H I S T O R Y"/>
-              <TextBlock Text="出牌记录" FontSize="20" FontWeight="Bold"/>
+              <TextBlock Text="{DynamicResource Ui.HistoryTitle}" FontSize="20" FontWeight="Bold"/>
             </StackPanel>
-            <TextBlock x:Name="LeftStatus" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource Subtle}"/>
+            <TextBlock x:Name="LeftStatus" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Top" Foreground="{DynamicResource Subtle}"/>
           </Grid>
           <ItemsControl x:Name="History">
             <ItemsControl.ItemTemplate>

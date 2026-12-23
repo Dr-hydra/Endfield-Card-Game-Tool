@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Cloud;
 
@@ -48,8 +49,8 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
     public async Task<Decision> DecideAsync(DecisionRequest request, string? apiKey,
         TimeSpan budget, CancellationToken cancellationToken = default)
     {
-        if (budget <= TimeSpan.Zero) throw new TimeoutException("没有剩余决策时间。");
-        if (request.LegalMoves.Length == 0) throw new ArgumentException("缺少合法动作。", nameof(request));
+        if (budget <= TimeSpan.Zero) throw new TimeoutException(Tr("没有剩余决策时间。", "No time left to decide."));
+        if (request.LegalMoves.Length == 0) throw new ArgumentException(Tr("缺少合法动作。", "No legal moves provided."), nameof(request));
 
         // Freeze the mapping before dispatch. Never index a newer hand with a previous reply.
         var moves = request.LegalMoves.Select((cards, i) => new { id = i + 1, cards = cards.ToArray() }).ToArray();
@@ -60,7 +61,7 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
 
     private async Task<int> SendAsync(string input, string prompt, int count, string? apiKey, TimeSpan budget, CancellationToken cancellationToken)
     {
-        if (budget <= TimeSpan.Zero) throw new TimeoutException("没有剩余决策时间。");
+        if (budget <= TimeSpan.Zero) throw new TimeoutException(Tr("没有剩余决策时间。", "No time left to decide."));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(budget);
         var token = deadline.Token;
@@ -82,11 +83,11 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException("云端决策超时。", ex);
+            throw new TimeoutException(Tr("云端决策超时。", "Cloud request timed out."), ex);
         }
         catch (JsonException)
         {
-            throw new InvalidDataException("云端返回的 JSON 无效。");
+            throw new InvalidDataException(Tr("云端返回的 JSON 无效。", "Invalid JSON from the cloud service."));
         }
     }
 
@@ -123,30 +124,30 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
     {
         var choices = Field(root, "choices", JsonValueKind.Array);
         if (choices.GetArrayLength() != 1 || !Is(choices[0], "finish_reason", "stop"))
-            throw new InvalidDataException("Chat 未返回唯一完整结果。");
+            throw new InvalidDataException(Tr("Chat 未返回唯一完整结果。", "Chat did not return one complete result."));
         var msg = Field(choices[0], "message", JsonValueKind.Object);
         if (!Is(msg, "role", "assistant") ||
             (msg.TryGetProperty("refusal", out var refusal) && refusal.ValueKind != JsonValueKind.Null))
-            throw new InvalidDataException("模型拒答或回复角色无效。");
+            throw new InvalidDataException(Tr("模型拒答或回复角色无效。", "The model refused or returned an invalid role."));
         return Field(msg, "content", JsonValueKind.String).GetString()!;
     }
 
     private static string ReadResponses(JsonElement root)
     {
-        if (!Is(root, "status", "completed")) throw new InvalidDataException("Responses 未完成。");
+        if (!Is(root, "status", "completed")) throw new InvalidDataException(Tr("Responses 未完成。", "Responses request incomplete."));
         string? answer = null;
         foreach (var item in Field(root, "output", JsonValueKind.Array).EnumerateArray())
         {
             if (Is(item, "type", "reasoning")) continue;
             if (!Is(item, "type", "message") || !Is(item, "role", "assistant") ||
                 !Is(item, "status", "completed") || answer != null)
-                throw new InvalidDataException("Responses 消息异常。");
+                throw new InvalidDataException(Tr("Responses 消息异常。", "Invalid Responses message."));
             var content = Field(item, "content", JsonValueKind.Array);
             if (content.GetArrayLength() != 1 || !Is(content[0], "type", "output_text"))
-                throw new InvalidDataException("模型拒答或未返回唯一文本。");
+                throw new InvalidDataException(Tr("模型拒答或未返回唯一文本。", "The model refused or returned multiple or missing text results."));
             answer = Field(content[0], "text", JsonValueKind.String).GetString();
         }
-        return answer ?? throw new InvalidDataException("Responses 缺少结果。");
+        return answer ?? throw new InvalidDataException(Tr("Responses 缺少结果。", "Missing Responses result."));
     }
 
     private static int ReadActionId(string output, int count)
@@ -155,7 +156,7 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
         var root = doc.RootElement;
         var value = Field(root, "action_id", JsonValueKind.Number);
         if (root.EnumerateObject().Count() != 1 || !value.TryGetInt32(out var id) || id < 1 || id > count)
-            throw new InvalidDataException("动作编号与当前候选不符。");
+            throw new InvalidDataException(Tr("动作编号与当前候选不符。", "Move ID does not match the current choices."));
         return id;
     }
 
@@ -164,5 +165,5 @@ public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProto
 
     private static JsonElement Field(JsonElement obj, string name, JsonValueKind kind) =>
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) && value.ValueKind == kind
-            ? value : throw new InvalidDataException($"云端返回字段无效 {name}。");
+            ? value : throw new InvalidDataException(English ? $"Invalid response field {name}." : $"云端返回字段无效 {name}。");
 }

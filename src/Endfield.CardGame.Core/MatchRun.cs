@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using static Endfield.CardGame.UiText;
+
 namespace Endfield.CardGame.Core;
 
 // Per-session opt-in. A series starting at the result screen has not played that round.
 public sealed record SeriesProgress(int Finished, int Total)
 {
     public bool Complete => Finished >= Total;
-    public string Label => Complete ? $"已完成 {Finished} 局" : $"连打 {Finished+1}/{Total}";
+    public string Label => English
+        ? Complete ? $"{Finished} done" : $"Game {Finished + 1}/{Total}"
+        : Complete ? $"已完成 {Finished} 局" : $"连打 {Finished + 1}/{Total}";
 }
 
 internal sealed class MatchRun(int count)
@@ -62,7 +66,7 @@ internal sealed class MatchRun(int count)
         if (_playing)
         {
             // Returning to the activity without a settlement leaves a gap in this series.
-            Warning = "本局未见结算，已暂停。恢复后继续剩余局数";
+            Warning = Tr("本局未见结算，已暂停。恢复后继续剩余局数", "No result detected. Resume to play the remaining games.");
             _playing = false;
             return null;
         }
@@ -78,9 +82,9 @@ internal sealed class MatchRun(int count)
                 if (elapsed < (_attempt switch { 1 => 520, 2 => 680, _ => 850 })) return null;
                 if (_attempt < 3)
                     return ClickIntent.Prompt(CommandKind.ChooseCards,frame.EntryPoint,_attempt+1);
-                Warning = "三次选择环带斗牌后仍在四人模式，请确认页面后恢复";
+                Warning = Tr("三次选择环带斗牌后仍在四人模式，请确认页面后恢复", "Still in four-player mode after three tries. Check the screen before resuming.");
             }
-            else if (elapsed > 2400) Warning = "页面未切换，请检查匹配状态后恢复";
+            else if (elapsed > 2400) Warning = Tr("页面未切换，请检查匹配状态后恢复", "Screen unchanged. Check matchmaking before resuming.");
             return null;
         }
         var kind = frame.Entry switch

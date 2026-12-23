@@ -6,6 +6,7 @@ using System.Windows.Shapes;
 using Endfield.CardGame.Core;
 using Endfield.CardGame.Cloud;
 using Endfield.CardGame.Vision;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
@@ -13,7 +14,7 @@ public partial class HudView : System.Windows.Controls.UserControl
 {
     private bool? _dark;
     private VersionKey? _displayed;
-    private bool _unplayed;
+    private bool _unplayed, _english;
     private readonly List<Path> _arrows = [];
 
     public HudView() => InitializeComponent();
@@ -32,7 +33,7 @@ public partial class HudView : System.Windows.Controls.UserControl
         var p = m.Playing;
         var stage = m.Frame?.Stage;
         TopBar.Visibility = stage is Stage.Lobby or Stage.Result ? Visibility.Collapsed : Visibility.Visible;
-        TopMode.Text = m.State?.Paused == true ? "已暂停" : m.Mode;
+        TopMode.Text = m.State?.Paused == true ? Tr("已暂停", "Paused") : m.Mode;
         TopState.Text = m.Engine + "   /   " + m.Title;
         TopTimer.Text = m.Timer;
         Layout layout = m.Options.Layout;
@@ -45,13 +46,14 @@ public partial class HudView : System.Windows.Controls.UserControl
         Place(LeftPanel,layout, true, left,202);
         Place(RightPanel,layout,false,show,details ? 202 : 70);
         Ranks.Visibility = details ? Visibility.Visible : Visibility.Collapsed;
-        if (p?.Version != _displayed || m.Options.ShowUnplayed != _unplayed)
+        if (p?.Version != _displayed || m.Options.ShowUnplayed != _unplayed || _english != English)
         {
+            _english = English;
             _displayed = p?.Version;
             _unplayed = m.Options.ShowUnplayed;
-            CountsTitle.Text = _unplayed ? "全场未出" : "两家余牌";
+            CountsTitle.Text = _unplayed ? Tr("全场未出", "Unplayed") : Tr("两家余牌", "Other hands");
             Total.Text = m.Total ?? "—";
-            LeftStatus.Text = p == null ? "" : !p.Full ? "记录不全" : $"军阀 · {p.Landlord.Label()}";
+            LeftStatus.Text = p == null ? "" : !p.Full ? Tr("记录不全", "Incomplete") : (English ? $"Warlord · {p.Landlord.Label()}" : $"军阀 · {p.Landlord.Label()}");
             History.ItemsSource = p?.History.Reverse().Take(4).Select(t => new
             {
                 t.Number, Player = t.Seat.Label(), Passed = t.Cards.Empty, Move = t.Cards.Display(t.Cards.Count < 5 ? "  " : "")

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Endfield.CardGame.Core;
 using Microsoft.Win32;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
@@ -23,9 +24,28 @@ public partial class SoundPanel : UserControl
     {
         InitializeComponent();
         _preview = new(Report);
-        Track.ItemsSource = new[] { "紧张对局", "胜利", "失败" };
+        SetChoices();
+    }
+
+    internal void RefreshLanguage()
+    {
+        SetChoices();
+        RefreshPack();
+        if (_download != null) DownloadButton.Content = Tr("取消下载", "Cancel download");
+        Feedback.Text = "";
+    }
+
+    private void SetChoices()
+    {
+        var track = Track.SelectedIndex;
+        Track.ItemsSource = new[] { Tr("紧张对局", "Tense"), Tr("胜利", "Victory"), Tr("失败", "Defeat") };
+        Track.SelectedIndex = track;
         foreach (var seat in new[] { Self, Left, Right })
-            seat.ItemsSource = new[] { "自动", "男声", "女声", "静音" };
+        {
+            var selected = seat.SelectedIndex;
+            seat.ItemsSource = new[] { Tr("自动", "Auto"), Tr("男声", "Male"), Tr("女声", "Female"), Tr("静音", "Muted") };
+            seat.SelectedIndex = selected;
+        }
     }
 
     internal void Report(string text) => Feedback.Text = text;
@@ -67,20 +87,20 @@ public partial class SoundPanel : UserControl
         StopPreview();
         var board = SoundPack.ReadBoard(Soundboard.BundledFolder,Cache);
         var custom = SoundPack.Read(_folder);
-        PackPath.Text = _folder.Length == 0 ? "自定义音效包（可选）" : _folder;
+        PackPath.Text = _folder.Length == 0 ? Tr("自定义音效包（可选）", "Custom pack (optional)") : _folder;
         PackPath.ToolTip = _folder;
         bool complete = board.Count == Soundboard.Count;
-        BoardStatus.Text = complete ? $"语音包完整，{board.Count} 个片段均可离线使用。" :
-            $"已有 {board.Count} / {Soundboard.Count} 个片段，可联网补全缺失文件。";
+        BoardStatus.Text = complete ? (English ? $"All {board.Count} clips available offline." : $"语音包完整，{board.Count} 个片段均可离线使用。") :
+            (English ? $"{board.Count} / {Soundboard.Count} clips available. Download missing files to complete the pack." : $"已有 {board.Count} / {Soundboard.Count} 个片段，可联网补全缺失文件。");
         if (_download == null)
         {
             DownloadButton.Visibility = complete ? Visibility.Collapsed : Visibility.Visible;
-            DownloadButton.Content = board.Count == 0 ? "下载语音包" : "补全语音包";
+            DownloadButton.Content = board.Count == 0 ? Tr("下载语音包", "Download voices") : Tr("补全语音包", "Get missing clips");
         }
         var count = custom.Count;
         if (UseBoard.IsChecked == true) custom.FillMissing(board);
         Pack = custom;
-        Summary.Text = Pack.Warning ?? $"自定义 {count} 个片段，合计可用 {Pack.Count} 个。自定义文件优先。";
+        Summary.Text = Pack.Warning ?? (English ? $"{count} custom clips, {Pack.Count} total. Custom files take priority." : $"自定义 {count} 个片段，合计可用 {Pack.Count} 个。自定义文件优先。");
         string? selected = ClipSelector.SelectedValue as string;
         ClipSelector.ItemsSource = Pack.Keys.Where(k => !k.StartsWith("Music."))
             .Select(k => KeyValuePair.Create(k,Caption(k))).OrderBy(x => x.Value).ToArray();
@@ -92,13 +112,13 @@ public partial class SoundPanel : UserControl
     private static string Caption(string key)
     {
         var parts = key.Split('.');
-        var group = parts[0] switch { "Male" => "男声", "Female" => "女声", "Effects" => "特效", _ => "通用" };
+        var group = parts[0] switch { "Male" => Tr("男声", "Male"), "Female" => Tr("女声", "Female"), "Effects" => Tr("特效", "Effects"), _ => Tr("通用", "Shared") };
         var name = parts[1].Split('_');
         string cue = name[0] switch
         {
-            "Chat" => "随机闲聊", "Deal" => "发牌", "Play" => "出牌", "Spring" => "春天",
-            "Win" => "胜利", "Lose" => "失败", "Last1" => "剩一张", "Last2" => "剩两张",
-            "Bid" => "叫地主", "NoBid" => "不叫", "Raise" => "抢地主", "NoRaise" => "不抢",
+            "Chat" => Tr("随机闲聊", "Random chat"), "Deal" => Tr("发牌", "Deal"), "Play" => Tr("出牌", "Play"), "Spring" => Tr("春天", "Spring"),
+            "Win" => Tr("胜利", "Victory"), "Lose" => Tr("失败", "Defeat"), "Last1" => Tr("剩一张", "One card left"), "Last2" => Tr("剩两张", "Two cards left"),
+            "Bid" => Tr("叫地主", "Bid"), "NoBid" => Tr("不叫", "Skip bid"), "Raise" => Tr("抢地主", "Raise"), "NoRaise" => Tr("不抢", "Skip raise"),
             _ when Enum.TryParse<Kind>(name[0],out var kind) => new Move(default,kind,0).Name,
             _ => name[0]
         };
@@ -118,10 +138,10 @@ public partial class SoundPanel : UserControl
         var file = _music[SelectedTrack];
         var path = TableAudio.SelectMusic(SelectedTrack,file,Pack);
         MusicPath.ToolTip = path;
-        MusicPath.Text = path == null ? "未选择曲目" : file.Length > 0 && path != file ? "自选文件缺失，已回退" :
+        MusicPath.Text = path == null ? Tr("未选择曲目", "No track selected") : file.Length > 0 && path != file ? Tr("自选文件缺失，已回退", "Missing file. Using fallback.") :
             path == file ? Path.GetFileName(path) :
             Path.GetDirectoryName(path) == TableAudio.MusicFolder ?
-                "内置 · " + Path.GetFileNameWithoutExtension(path) : "音效包 · " + Path.GetFileName(path);
+                Tr("内置 · ", "Built-in · ") + Path.GetFileNameWithoutExtension(path) : Tr("音效包 · ", "Pack · ") + Path.GetFileName(path);
     }
 
     private async void Download(object sender, RoutedEventArgs e)
@@ -129,21 +149,21 @@ public partial class SoundPanel : UserControl
         if (_download != null) { _download.Cancel(); return; }
         using var cancel = new CancellationTokenSource();
         _download = cancel;
-        DownloadButton.Content = "取消下载";
+        DownloadButton.Content = Tr("取消下载", "Cancel download");
         try
         {
             var progress = new Progress<int>(n =>
             {
-                if (_download == cancel) BoardStatus.Text = $"正在检查与下载  {n} / {Soundboard.Count}";
+                if (_download == cancel) BoardStatus.Text = (English ? $"Checking and downloading  {n} / {Soundboard.Count}" : $"正在检查与下载  {n} / {Soundboard.Count}");
             });
             int failed = await Soundboard.DownloadAsync(Cache,progress,cancel.Token);
             if (failed < Soundboard.Count) UseBoard.IsChecked = true;
-            Report(failed == 0 ? "语音包已就绪。勾选「启用对局声音」并保存即可使用。" :
-                $"{failed} 个片段下载失败，可稍后补全。已缓存的片段仍可使用。");
+            Report(failed == 0 ? Tr("语音包已就绪。勾选「启用对局声音」并保存即可使用。", "Voice pack ready. Enable audio to use it.") :
+                (English ? $"{failed} downloads failed. Cached clips are available. Retry later." : $"{failed} 个片段下载失败，可稍后补全。已缓存的片段仍可使用。"));
         }
-        catch (OperationCanceledException) { Report("已取消下载，保留已完成的片段。"); }
+        catch (OperationCanceledException) { Report(Tr("已取消下载，保留已完成的片段。", "Download canceled. Completed clips kept.")); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { Report("无法写入音效缓存，请检查本机存储空间和目录权限。"); }
+        { Report(Tr("无法写入音效缓存，请检查本机存储空间和目录权限。", "Cannot write to the audio cache. Check disk space and permissions.")); }
         finally
         {
             _download = null;
@@ -155,7 +175,7 @@ public partial class SoundPanel : UserControl
 
     private void ChoosePack(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "选择自定义音效包目录" };
+        var dialog = new OpenFolderDialog { Title = Tr("选择自定义音效包目录", "Choose a custom sound pack folder") };
         if (dialog.ShowDialog(Host) != true) return;
         _folder = dialog.FolderName;
         RefreshPack();
@@ -169,7 +189,7 @@ public partial class SoundPanel : UserControl
 
     private void ChooseMusic(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = $"选择{Track.SelectedItem}音乐", Filter = "音频文件|*.mp3;*.wav;*.m4a;*.wma" };
+        var dialog = new OpenFileDialog { Title = (English ? $"Choose music for {Track.SelectedItem}" : $"选择{Track.SelectedItem}音乐"), Filter = Tr("音频文件|*.mp3;*.wav;*.m4a;*.wma", "Audio files|*.mp3;*.wav;*.m4a;*.wma") };
         if (dialog.ShowDialog(Host) != true) return;
         StopPreview();
         _music[SelectedTrack] = dialog.FileName;
@@ -187,27 +207,41 @@ public partial class SoundPanel : UserControl
     private void TestClip(object sender, RoutedEventArgs e)
     {
         if (ClipSelector.SelectedValue is not string key || Pack.Pick(key) is not { } path)
-        { Report("请先下载语音包或选择自定义目录。"); return; }
-        Report("试听  /  " + Caption(key));
+        { Report(Tr("请先下载语音包或选择自定义目录。", "Download the voice pack or choose a custom folder first.")); return; }
+        Report(Tr("试听  /  ", "Preview  /  ") + Caption(key));
         _preview.Play(key.StartsWith("Effects.") ? Fx.Value : Voice.Value,false,path);
     }
 
     private void TestMusic(object sender, RoutedEventArgs e)
     {
         if (TableAudio.SelectMusic(SelectedTrack,_music[SelectedTrack],Pack) is not { } path)
-        { Report("请选择音乐文件。"); return; }
-        Report("试听  /  " + Path.GetFileName(path));
+        { Report(Tr("请选择音乐文件。", "Choose a music file.")); return; }
+        Report(Tr("试听  /  ", "Preview  /  ") + Path.GetFileName(path));
         _preview.Play(Bgm.Value,false,path);
     }
 
     private void StopClick(object sender, RoutedEventArgs e)
     {
         StopPreview();
-        Report("已停止试听。");
+        Report(Tr("已停止试听。", "Preview stopped."));
     }
 
     private void Guide(object sender, RoutedEventArgs e) => MessageBox.Show(Host,
-        """
+        English ? """
+        Choose a folder with any of these files to replace individual sounds.
+
+        Male\Pair_3.mp3, Female\Triple_K.wav, Male\SJ.mp3
+        Female\TripleSingle.mp3, Male\Pairs.wav, Voice\Rocket.mp3
+        Female\Pass#1.mp3, Female\Pass#2.mp3, Male\Chat#1.wav
+        Effects\Play.wav, Effects\Bomb.mp3
+        Music\Tense.mp3, Music\Win.mp3, Music\Lose.mp3
+
+        Use # suffixes for random voice and effect variants. Music uses the first track.
+        Files stay in place. Save the sound settings again to refresh them.
+
+        You can also specify relative paths in pack.json
+        { "Female.Chat": ["a.mp3", "b.mp3"], "Male.Pair_3": ["pair.wav"] }
+        """ : """
         选择包含以下文件的目录，可只替换部分声音。
 
         男声\对3.mp3、女声\三个K.wav、男声\小王.mp3
@@ -220,12 +254,12 @@ public partial class SoundPanel : UserControl
 
         也可在目录下的 pack.json 中指定相对路径，例如
         { "Female.Chat": ["a.mp3", "b.mp3"], "Male.Pair_3": ["pair.wav"] }
-        ""","自定义音效包",MessageBoxButton.OK,MessageBoxImage.Information);
+        """,Tr("自定义音效包", "Custom sound packs"),MessageBoxButton.OK,MessageBoxImage.Information);
 
     private void Reload(object sender, RoutedEventArgs e)
     {
         Load(Host.Config.Sound);
-        Report("已还原为当前设置。");
+        Report(Tr("已还原为当前设置。", "Saved settings restored."));
     }
 
     private void Save(object sender, RoutedEventArgs e)
@@ -249,9 +283,9 @@ public partial class SoundPanel : UserControl
             Report(message);
             return;
         }
-        Report(!options.Enabled ? "已保存，对局声音已关闭。" :
+        Report(!options.Enabled ? Tr("已保存，对局声音已关闭。", "Saved. Game audio is off.") :
             !Pack.Keys.Any(k => k.StartsWith("Male.") || k.StartsWith("Female.") || k.StartsWith("Voice."))
-                ? "已开启声音。暂无报牌语音，请下载语音包或选择自定义目录。"
-                : "已保存，对局声音已开启。切回游戏即可播放。");
+                ? Tr("已开启声音。暂无报牌语音，请下载语音包或选择自定义目录。", "Audio is on. For move announcements, download the voice pack or choose a custom folder.")
+                : Tr("已保存，对局声音已开启。切回游戏即可播放。", "Saved. Return to the game to hear audio."));
     }
 }

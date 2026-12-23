@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Endfield.CardGame.Cloud;
 using Microsoft.ML.OnnxRuntime;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Core;
 
@@ -44,7 +45,7 @@ public sealed class HyperDouPolicy(string path) : ILocalPolicy
         Kind.Bomb => 4, Kind.Rocket => 5, Kind.TripleSingle => 6, Kind.TriplePair => 7,
         Kind.Straight => 8, Kind.Pairs => 9, Kind.Plane => 10, Kind.PlaneSingles => 11,
         Kind.PlanePairs => 12, Kind.FourSingles => 13, Kind.FourPairs => 14,
-        _ => throw new ArgumentException("未知牌型")
+        _ => throw new ArgumentException(Tr("未知牌型", "Unknown combination"))
     };
 
     public static int[] EncodeMove(Move move)
@@ -64,7 +65,7 @@ public sealed class HyperDouPolicy(string path) : ILocalPolicy
             Kind.Plane => [132, 93 + low, 93 + r, 133],
             Kind.PlaneSingles => [132, 93 + low, 93 + r, ..move.Wings.Ranks()],
             Kind.PlanePairs => [132, 93 + low, 93 + r, ..Pairs()],
-            _ => throw new ArgumentException("未知牌型")
+            _ => throw new ArgumentException(Tr("未知牌型", "Unknown combination"))
         };
     }
 
@@ -84,7 +85,7 @@ public sealed class HyperDouPolicy(string path) : ILocalPolicy
                     >= 115 and < 123 => new(6, action - 115, 0, 1, action - 115, default),
                     >= 105 and < 115 => new(7, action - 105, 0, 1, action - 105, default),
                     132 => Root with { State = 8 },
-                    _ => throw new InvalidOperationException("非法动作前缀")
+                    _ => throw new InvalidOperationException(Tr("非法动作前缀", "Invalid move prefix"))
                 };
             if (State == 4) return new(5, action - 67, 1, 2, 0, Cards.Of(action - 67, 4));
             if (State == 8) return new(9, action - 93, 0, 1, action - 93, default);

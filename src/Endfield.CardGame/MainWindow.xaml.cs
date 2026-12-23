@@ -12,6 +12,7 @@ using Endfield.CardGame.Cloud;
 using Endfield.CardGame.Core;
 using Endfield.CardGame.Vision;
 using Microsoft.Win32;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
@@ -31,7 +32,9 @@ public partial class MainWindow : Window
 
     public MainWindow(string[] args)
     {
+        ((App)Application.Current).SetLanguage(Config.UseEnglish);
         InitializeComponent();
+        LanguageButton.Content = Tr("English", "中文");
         FooterVersion.Text = "AGPLv3    /    " + AboutPanel.VersionText;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
@@ -64,6 +67,33 @@ public partial class MainWindow : Window
         };
     }
 
+    private void SwitchLanguage(object sender, RoutedEventArgs e)
+    {
+        // A language change must not interrupt an active turn or apply unsaved edits.
+        var next = Config with { UseEnglish = !Config.UseEnglish };
+        try { next.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, Tr("无法写入本地设置文件。", "Could not save local settings."), Title);
+            return;
+        }
+        Config = next;
+        RefreshLanguage();
+    }
+
+    private void RefreshLanguage()
+    {
+        ((App)Application.Current).SetLanguage(Config.UseEnglish);
+        LanguageButton.Content = Tr("English", "中文");
+        Settings.RefreshLanguage();
+        Sounds.RefreshLanguage();
+        Calibration.RefreshLanguage();
+        History.RefreshLanguage();
+        About.Feedback.SetResourceReference(TextBlock.TextProperty, "Ui.OptionalSupport");
+        TargetChanged(this, null);
+        ShowState();
+    }
+
     private void ReloadTargets()
     {
         var previous = Targets.SelectedItem as GameWindow;
@@ -81,9 +111,9 @@ public partial class MainWindow : Window
         ConnectButton.IsEnabled = target != null;
         if (Current != null) return;
         SeriesButton.IsEnabled = target != null;
-        SourceTitle.Text = target == null ? "请选择游戏窗口" : target.Preferred ? "已找到 Endfield" : target.Title;
-        SourceDetail.Text = target == null ? "游戏启动后刷新窗口列表，或直接打开录像。" :
-            "连接后切回游戏即可看到悬浮层。支持窗口化和无边框全屏。";
+        SourceTitle.Text = target == null ? Tr("请选择游戏窗口", "Select a window") : target.Preferred ? Tr("已找到 Endfield", "Endfield found") : target.Title;
+        SourceDetail.Text = target == null ? Tr("游戏启动后刷新窗口列表，或直接打开录像。", "Refresh after launch.") :
+            Tr("连接后切回游戏即可看到悬浮层。支持窗口化和无边框全屏。", "Connect for the overlay.");
     }
 
     private void RefreshList(object sender, RoutedEventArgs e) => ReloadTargets();
@@ -107,7 +137,7 @@ public partial class MainWindow : Window
 
     private void OpenMovie(object sender, RoutedEventArgs e)
     {
-        var picker = new OpenFileDialog { Title = "打开本地录像", Filter = "视频文件|*.mp4;*.m4v;*.mov;*.mkv;*.wmv;*.avi;*.webm|所有文件|*.*" };
+        var picker = new OpenFileDialog { Title = Tr("打开本地录像", "Open a local replay"), Filter = Tr("视频文件|*.mp4;*.m4v;*.mov;*.mkv;*.wmv;*.avi;*.webm|所有文件|*.*", "Video files|*.mp4;*.m4v;*.mov;*.mkv;*.wmv;*.avi;*.webm|All files|*.*") };
         if (picker.ShowDialog(this) == true) Begin(null, picker.FileName);
     }
 
@@ -141,7 +171,7 @@ public partial class MainWindow : Window
     {
         var before = Config;
         try { next.Save(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "无法写入本地设置文件。"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Tr("无法写入本地设置文件。", "Could not save local settings."); }
         Config = next;
         if (sounds != null) _audio.Configure(next.Sound,sounds);
         if (before.AI.Cloud && !next.AI.Cloud && Current != null) _ = Engine.WarmUpAsync();
@@ -154,12 +184,12 @@ public partial class MainWindow : Window
             Current.SetOptions(next);
         }
         ShowState();
-        return "已保存并应用。";
+        return Tr("已保存并应用。", "Saved and applied.");
     }
 
     internal void GoTo(int tab)
     {
-        if (Current is { Automatic: true, Paused: false }) Current.Pause("已打开控制台，自动暂停");
+        if (Current is { Automatic: true, Paused: false }) Current.Pause(Tr("已打开控制台，自动暂停", "Auto play paused while the console is open"));
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Show();
         Activate();
@@ -178,7 +208,7 @@ public partial class MainWindow : Window
         {
             GameCount.SelectAll();
             GameCount.Focus();
-            MessageBox.Show(this,"请填入要完成的局数，例如 3。","连打局数",MessageBoxButton.OK,MessageBoxImage.Information);
+            MessageBox.Show(this,Tr("请填入要完成的局数，例如 3。", "Enter the number of games to play, for example 3."),Tr("连打局数", "Series length"),MessageBoxButton.OK,MessageBoxImage.Information);
             return;
         }
         if (Current == null && Targets.SelectedItem is GameWindow game) Begin(game,null);
@@ -251,10 +281,17 @@ public partial class MainWindow : Window
 
     private void TogglePreview(object sender, RoutedEventArgs e) => ShowState();
 
+    private static string SourceName(string source) => source switch
+    {
+        "窗口采集" => Tr(source, "Window capture"),
+        "可见区域" => Tr(source, "Screen capture"),
+        _ => source
+    };
+
     private void ShowState()
     {
-        SoundStatus.Text = !Config.Sound.Enabled ? "对局声音已关" :
-            Current is { IsReplay:true } && !Config.Sound.Replay ? "回放声音已关" : "对局声音已开";
+        SoundStatus.Text = !Config.Sound.Enabled ? Tr("对局声音已关", "Sound off") :
+            Current is { IsReplay:true } && !Config.Sound.Replay ? Tr("回放声音已关", "Replay muted") : Tr("对局声音已开", "Sound on");
         var session = Current;
         var shot = session?.Latest;
         var table = shot?.Table;
@@ -267,7 +304,7 @@ public partial class MainWindow : Window
         if (shot?.Picture != null || !hasSource || shot?.Ended == true) Picture.Source = shot?.Picture;
         Standby.Visibility = !hasSource ? Visibility.Visible : Visibility.Collapsed;
         Badge.Visibility = hasSource ? Visibility.Visible : Visibility.Collapsed;
-        BadgeText.Text = !hasSource ? "" : shot?.Message ?? (shot == null ? "正在连接…" : $"{shot.Source}   /   {m.Title}   {m.Timer}");
+        BadgeText.Text = !hasSource ? "" : shot?.Message ?? (shot == null ? Tr("正在连接…", "Connecting…") : $"{SourceName(shot.Source)}   /   {m.Title}   {m.Timer}");
         bool preview = replay && PreviewOverlay.IsChecked == true && shot is { Picture: not null, Table.Frame.Stage: Stage.Playing };
         if (shot?.Picture != null) PreviewFrame.Height = 1600d * shot.Picture.PixelHeight / shot.Picture.PixelWidth;
         OverlayPreview.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
@@ -283,7 +320,7 @@ public partial class MainWindow : Window
             Badge.Visibility = shot.Message == null ? Visibility.Collapsed : Visibility.Visible;
         }
         EngineLabel.Text = m.Engine + (m.Pick is { } pick ? $"  ·  {pick.Elapsed.TotalMilliseconds:F0} ms" : "");
-        Plan.Text = shot?.Ended == true && table == null ? "已中断" : paused ? "已暂停" : m.Proposal;
+        Plan.Text = shot?.Ended == true && table == null ? Tr("已中断", "Interrupted") : paused ? Tr("已暂停", "Paused") : m.Proposal;
         Plan.Foreground = (Brush)FindResource(m.Pick != null ? "Accent" : "Panel");
         Explanation.Text = shot?.Message != null && table == null ? shot.Message : m.Why;
         foreach (var (seat,side,count) in new[] { (Seat.Self,SelfSide,SelfCount), (Seat.Left,LeftSide,LeftCount), (Seat.Right,RightSide,RightCount) })
@@ -295,28 +332,28 @@ public partial class MainWindow : Window
         Bottom.Text = m.Bottom;
         TargetPlay.Text = m.Target;
         DisconnectButton.IsEnabled = hasSource;
-        ConnectButton.Content = session?.Window == null ? "连接游戏" : "重新连接";
+        ConnectButton.Content = session?.Window == null ? Tr("连接游戏", "Connect") : Tr("重新连接", "Reconnect");
         var series = session?.Series;
         bool running = series is { Complete: false };
         GameCount.IsEnabled = !running;
-        SeriesButton.Content = running ? "停止连打" : "开始连打";
+        SeriesButton.Content = running ? Tr("停止连打", "Stop series") : Tr("开始连打", "Start series");
         SeriesButton.IsEnabled = !replay && shot?.Ended != true && (hasSource || Targets.SelectedItem != null);
         AutoButton.IsEnabled = hasSource && !replay && shot?.Ended != true;
-        AutoButton.Content = session?.Automatic == true ? "切回仅提示" : "开启本局自动";
+        AutoButton.Content = session?.Automatic == true ? Tr("切回仅提示", "Hints only") : Tr("开启本局自动", "Auto play");
         PauseButton.IsEnabled = hasSource && shot?.Ended != true;
-        PauseButton.Content = session?.ArmPending == true ? "暂停助手" : paused ? "恢复助手" : "暂停助手";
-        ModeInfo.Text = replay ? "录像只读，暂停助手会停止决策，录像仍可播放。" :
-            session?.ArmPending == true ? (running ? $"切回游戏后{series!.Label}，自动匹配、叫抢和出牌。" : "切回游戏后自动叫抢和出牌。") :
-            series?.Complete == true ? $"已完成 {series.Total} 局，连打已停止。" :
-            paused ? table?.Alert ?? "已暂停，可以接管。" :
-            running ? $"已完成 {series!.Finished} / {series.Total} 局，结算后自动续局。" :
-            session?.Automatic == true ? "本局自动叫抢和出牌，暂停可随时接管。" :
-            "本局自动含叫抢。连打还会自动匹配和续局。";
+        PauseButton.Content = paused && session?.ArmPending != true ? Tr("恢复助手", "Resume") : Tr("暂停助手", "Pause");
+        ModeInfo.Text = replay ? Tr("录像只读，暂停助手会停止决策，录像仍可播放。", "Replay is read-only. Pausing the assistant keeps the video playing.") :
+            session?.ArmPending == true ? (running ? (English ? $"Return to start auto play and matchmaking ({series!.Label})." : $"切回游戏后{series!.Label}，自动匹配、叫抢和出牌。") : Tr("切回游戏后自动叫抢和出牌。", "Return to the game for automatic bidding and play.")) :
+            series?.Complete == true ? (English ? $"Finished all {series.Total} games." : $"已完成 {series.Total} 局，连打已停止。") :
+            paused ? table?.Alert ?? Tr("已暂停，可以接管。", "Paused. Take over when ready.") :
+            running ? (English ? $"{series!.Finished} / {series.Total} complete. The next game starts automatically." : $"已完成 {series!.Finished} / {series.Total} 局，结算后自动续局。") :
+            session?.Automatic == true ? Tr("本局自动叫抢和出牌，暂停可随时接管。", "Auto play bids and plays for you. Pause to take over.") :
+            Tr("本局自动含叫抢。连打还会自动匹配和续局。", "Auto play includes bidding. Series also starts the next game.");
         SourceControls.Visibility = replay ? Visibility.Collapsed : Visibility.Visible;
         ReplayControls.Visibility = !replay ? Visibility.Collapsed : Visibility.Visible;
         if (replay)
         {
-            PlayPause.Content = shot?.Ended == true ? "重播" : session!.Holding ? "播放" : "暂停";
+            PlayPause.Content = shot?.Ended == true ? Tr("重播", "Replay") : session!.Holding ? Tr("播放", "Play") : Tr("暂停", "Pause");
             if (shot != null && !_seeking)
             {
                 Timeline.Maximum = Math.Max(.01, shot.Duration.TotalSeconds);
@@ -326,13 +363,19 @@ public partial class MainWindow : Window
         }
         else if (hasSource)
         {
-            SourceDetail.Text = series != null ? $"已完成 {series.Finished} / {series.Total} 局　·　{(series.Complete ? "已停止" : "含当前局")}" : shot?.Message ?? (shot?.Geometry is { IsValid: true } g ?
-                $"{g.Client.Width} × {g.Client.Height}  /  {g.Dpi} DPI   ·   {shot.Source}　切回游戏显示悬浮层" : "等待窗口画面");
+            if (series != null)
+                SourceDetail.Text = English
+                    ? $"{series.Finished} / {series.Total} complete  ·  {(series.Complete ? "Stopped" : "Includes this game")}"
+                    : $"已完成 {series.Finished} / {series.Total} 局　·　{(series.Complete ? "已停止" : "含当前局")}";
+            else if (shot is { Message: null, Geometry: { IsValid: true } g })
+                SourceDetail.Text = $"{g.Client.Width} × {g.Client.Height}  /  {g.Dpi} DPI   ·   {SourceName(shot.Source)}"
+                    + Tr("　切回游戏显示悬浮层", "   Return to the game for the overlay");
+            else SourceDetail.Text = shot?.Message ?? Tr("等待窗口画面", "Waiting for game video");
         }
         var error = table?.Alert ?? shot?.Message;
         var source = replay ? Path.GetFileName(_video) : session?.Window?.Title;
-        Status.Text = (hasSource ? $"{source}　/　{(error ?? m.Title)}" : "尚未连接") +
-            (GameWindow.AssistantElevated == true ? "　·　管理员" : "　·　普通权限");
+        Status.Text = (hasSource ? $"{source}　/　{(error ?? m.Title)}" : Tr("尚未连接", "Disconnected")) +
+            (GameWindow.AssistantElevated == true ? Tr("　·　管理员", "  ·  Administrator") : Tr("　·　普通权限", "  ·  Standard user"));
         Signal.Fill = (Brush)FindResource(error != null ? "Alert" : hasSource ? "Ink" : "Faint");
     }
 

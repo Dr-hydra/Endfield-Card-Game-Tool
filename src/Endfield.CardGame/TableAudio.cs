@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows.Media;
 using Endfield.CardGame.Cloud;
 using Endfield.CardGame.Core;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
@@ -63,7 +64,7 @@ internal sealed class TableAudio : IDisposable
                 {
                     if (_player != player) return;
                     Stop();
-                    if (failed) report("无法播放 " + Path.GetFileName(path) + "，请检查文件或换用 WAV / MP3。");
+                    if (failed) report(Tr("无法播放 ", "Cannot play ") + Path.GetFileName(path) + Tr("，请检查文件或换用 WAV / MP3。", ". Check the file or try WAV or MP3."));
                     Next();
                 }
                 player.MediaFailed += (_,_) => Done(true);

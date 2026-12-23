@@ -5,6 +5,7 @@ using System.Text.Json;
 using Endfield.CardGame.Cloud;
 using Endfield.CardGame.Core;
 using Endfield.CardGame.Vision;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
@@ -17,6 +18,7 @@ internal sealed record Preferences
     public DecisionOptions AI { get; init; } = new(false,
         new("https://api.openai.com/v1", "", CloudProtocol.Responses));
     public Layout Layout { get; init; } = new();
+    public bool UseEnglish { get; init; } = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "zh";
     public int Games { get; init; } = 3;
     public bool Dark { get; init; } = true;
     public bool Compact { get; init; }
@@ -101,14 +103,14 @@ internal static class KeyStore
         if (value.Length == 0)
         {
             if (!CredDeleteW(Target(remote), 1, 0) && Marshal.GetLastWin32Error() != 1168)
-                throw new IOException("系统未能清除本地密钥。");
+                throw new IOException(Tr("系统未能清除本地密钥。", "Windows could not remove the saved key."));
             return;
         }
         var data = new Credential { Type = 1, Target = Target(remote), Persist = 2, User = "API",
             Size = checked((uint)value.Length * 2), Blob = Marshal.StringToCoTaskMemUni(value) };
         try
         {
-            if (!CredWriteW(ref data, 0)) throw new IOException("系统未能保存本地密钥。");
+            if (!CredWriteW(ref data, 0)) throw new IOException(Tr("系统未能保存本地密钥。", "Windows could not save the key."));
         }
         finally { Marshal.ZeroFreeCoTaskMemUnicode(data.Blob); }
     }

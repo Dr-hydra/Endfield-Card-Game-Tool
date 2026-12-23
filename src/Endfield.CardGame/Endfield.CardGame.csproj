@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.5</Version>
+    <Version>0.2.6</Version>
     <Product>环带斗牌助手</Product>
     <AssemblyTitle>环带斗牌助手</AssemblyTitle>
     <Company>Dr-hydra</Company>

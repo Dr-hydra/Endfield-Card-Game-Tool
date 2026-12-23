@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Endfield.CardGame.Cloud;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Core;
 
@@ -57,22 +58,22 @@ public sealed class Deal
     public Deal(DealStart start)
     {
         var initial = DealStart.InitialCounts(start.Landlord);
-        Require(start.Hand.Count == start.Counts.Self, "手牌与本人余数不符");
+        Require(start.Hand.Count == start.Counts.Self, Tr("手牌与本人余数不符", "Your hand size does not match your card count"));
         foreach (var s in Enum.GetValues<Seat>())
-            Require(start.Counts.Get(s) > 0 && start.Counts.Get(s) <= initial.Get(s), "座位余数不正确");
-        Require(start.Bottom.Count == 3 || !start.Full && start.Bottom.Empty, "底牌应为三张");
+            Require(start.Counts.Get(s) > 0 && start.Counts.Get(s) <= initial.Get(s), Tr("座位余数不正确", "Invalid card count for a seat"));
+        Require(start.Bottom.Count == 3 || !start.Full && start.Bottom.Empty, Tr("底牌应为三张", "Enter exactly three bonus cards"));
         if (start.Full)
         {
-            Require(start.First == start.Landlord && start.Target == null && start.Counts == initial, "初始座次或张数不正确");
+            Require(start.First == start.Landlord && start.Target == null && start.Counts == initial, Tr("初始座次或张数不正确", "Invalid starting seat or card count"));
             Require(start.Landlord == Seat.Self ? start.Hand.Contains(start.Bottom) : start.Hand.CanAdd(start.Bottom),
-                    "底牌归属与手牌矛盾");
+                    Tr("底牌归属与手牌矛盾", "Bonus cards conflict with your starting hand"));
         }
         var target = start.Target is null ? default : Cards.Parse(string.Join(" ", start.Target.Cards));
         var patterns = target.Empty ? Array.Empty<Move>() : Rules.Parse(target);
         Require(target.Empty ? start.Passes == 0 && start.Target == null :
             patterns.Length > 0 && start.Passes is 0 or 1 && start.Target!.Seat ==
-                (start.Passes == 0 ? start.First.Previous() : start.First.Next()), "待压牌或过牌次数不正确");
-        Require(target.CanAdd(start.Hand), "待压牌与当前手牌冲突");
+                (start.Passes == 0 ? start.First.Previous() : start.First.Next()), Tr("待压牌或过牌次数不正确", "Invalid previous move or pass count"));
+        Require(target.CanAdd(start.Hand), Tr("待压牌与当前手牌冲突", "The previous play conflicts with your hand"));
         Current = new(new(Guid.NewGuid(), 0), start, start.Hand, start.Counts, start.First,
             start.Target?.Seat, patterns, start.Passes, []);
     }
@@ -80,25 +81,25 @@ public sealed class Deal
     public void Commit(Seat seat, Cards cards, TimeSpan time, Evidence source, long frame = 0)
     {
         var p = Current;
-        Require(!p.Finished && p.Active == seat, "行动顺序不正确");
+        Require(!p.Finished && p.Active == seat, Tr("行动顺序不正确", "Incorrect turn order"));
         var remaining = p.Counts.Get(seat) - cards.Count;
-        Require(remaining >= 0, "出牌超过该座位余数");
-        if (seat == Seat.Self) Require(p.Hand.Contains(cards), "本人手牌中没有这些牌");
+        Require(remaining >= 0, Tr("出牌超过该座位余数", "Play exceeds the cards remaining"));
+        if (seat == Seat.Self) Require(p.Hand.Contains(cards), Tr("本人手牌中没有这些牌", "You do not hold these cards"));
         var hand = seat == Seat.Self ? p.Hand - cards : p.Hand;
         var counts = p.Counts.Set(seat, remaining);
         var played = p.Played;
-        Require(played.CanAdd(cards) && (played + cards).CanAdd(hand), "点数超过一副牌");
+        Require(played.CanAdd(cards) && (played + cards).CanAdd(hand), Tr("点数超过一副牌", "Rank count exceeds one deck"));
         if (!p.Full && p.Start.Target is { } known)
-            Require((played + cards + hand).CanAdd(Cards.Parse(string.Join(" ",known.Cards))), "已知牌数冲突");
+            Require((played + cards + hand).CanAdd(Cards.Parse(string.Join(" ",known.Cards))), Tr("已知牌数冲突", "Known cards conflict"));
         if (p.Full)
         {
-            Require(counts.Total() + played.Count + cards.Count == 54, "牌数不守恒");
+            Require(counts.Total() + played.Count + cards.Count == 54, Tr("牌数不守恒", "Card totals do not add up"));
             // Cards played by other seats cannot consume the landlord's known bottom cards.
             if (p.Landlord != Seat.Self)
             {
                 var others = p.History.Where(x => x.Seat != p.Landlord).Aggregate(hand, (sum, x) => sum + x.Cards);
                 if (seat != p.Landlord) others += cards;
-                Require(others.CanAdd(p.Start.Bottom), "公开底牌与拓荒者持牌矛盾");
+                Require(others.CanAdd(p.Start.Bottom), Tr("公开底牌与拓荒者持牌矛盾", "A Pioneer cannot hold the Warlord’s bonus cards"));
             }
         }
         var targets = p.Target;
@@ -106,10 +107,10 @@ public sealed class Deal
         int passes = p.Passes;
         if (cards.Empty)
         {
-            Require(targets.Length != 0, "领出不能过牌");
+            Require(targets.Length != 0, Tr("领出不能过牌", "You cannot pass on the lead"));
             if (++passes == 2)
             {
-                Require(leader == seat.Next(), "过牌轮次矛盾");
+                Require(leader == seat.Next(), Tr("过牌轮次矛盾", "Pass order is inconsistent"));
                 targets = [];
                 passes = 0;
                 leader = null;
@@ -119,7 +120,7 @@ public sealed class Deal
         {
             var options = Rules.Parse(cards);
             targets = options.Where(m => p.Target.Length == 0 || p.Target.Any(m.Beats)).ToArray();
-            Require(targets.Length != 0, "牌型不合法或压不过上一手");
+            Require(targets.Length != 0, Tr("牌型不合法或压不过上一手", "Invalid combination or too low to beat the last play"));
             leader = seat;
             passes = 0;
         }

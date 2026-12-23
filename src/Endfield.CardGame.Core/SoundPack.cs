@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Text.Json;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Core;
 
@@ -55,7 +56,7 @@ public sealed class SoundPack
         for (int r = 0; r < Cards.Names.Length; r++)
         {
             var n = Cards.Names[r];
-            var cn = r >= Cards.Small ? Cards.Label(r) : "三四五六七八九十JQKA二"[r].ToString();
+            var cn = r switch { Cards.Small => "小王", Cards.Big => "大王", _ => "三四五六七八九十JQKA二"[r].ToString() };
             Add("Single_"+n,n,cn,"单"+n);
             if (r >= Cards.Small) continue;
             Add("Pair_"+n,"对"+n,"对"+cn);
@@ -95,7 +96,7 @@ public sealed class SoundPack
         try
         {
             if (!Path.IsPathFullyQualified(root) || root.StartsWith(@"\\") || root.StartsWith("//") || !Directory.Exists(root))
-                throw new InvalidDataException("找不到本地音效包目录。");
+                throw new InvalidDataException(Tr("找不到本地音效包目录。", "Local sound pack folder not found."));
             root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
             void Scan(string directory, string group)
             {
@@ -139,14 +140,14 @@ public sealed class SoundPack
             var json = Path.Combine(root,"pack.json");
             if (!File.Exists(json)) return pack;
             var map = JsonSerializer.Deserialize<Dictionary<string,string[]>>(File.ReadAllText(json));
-            if (map == null) throw new InvalidDataException("音效映射为空。");
+            if (map == null) throw new InvalidDataException(Tr("音效映射为空。", "The sound map is empty."));
             foreach (var (key, paths) in map)
             {
                 var pair = key.Split('.');
                 if (pair.Length != 2 || !Groups.TryGetValue(pair[0], out var group) ||
                     !Aliases.TryGetValue(pair[1],out var cue) || paths == null)
                 {
-                    pack.Warning = "部分映射名称无效，已忽略。";
+                    pack.Warning = Tr("部分映射名称无效，已忽略。", "Some unknown clip names were ignored.");
                     continue;
                 }
                 List<string> files = [];
@@ -167,13 +168,13 @@ public sealed class SoundPack
                     if (valid && File.Exists(file)) files.Add(file);
                 }
                 if (files.Count > 0) pack._clips[group+"."+cue] = files;
-                if (files.Count != paths.Length) pack.Warning = "部分音频缺失或路径无效，已跳过。";
+                if (files.Count != paths.Length) pack.Warning = Tr("部分音频缺失或路径无效，已跳过。", "Missing or invalid audio paths were skipped.");
             }
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException
             or InvalidDataException or NotSupportedException or JsonException)
         {
-            pack.Warning = ex is InvalidDataException ? ex.Message : "部分素材未载入，请检查目录和 pack.json 格式。";
+            pack.Warning = ex is InvalidDataException ? ex.Message : Tr("部分素材未载入，请检查目录和 pack.json 格式。", "Some files could not load. Check the folder and pack.json.");
         }
         return pack;
     }

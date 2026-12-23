@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using Endfield.CardGame.Core;
 using Endfield.CardGame.Vision;
 using OpenCvSharp;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
@@ -92,18 +93,18 @@ internal sealed class Session : IDisposable
             _arm = enabled && Window is { Active: false };
             if (games > 0 && enabled) _assistant.StartSeries(games);
             else _assistant.SetAutomatic(enabled);
-            if (_arm) _assistant.Pause("切回游戏后开始自动操作");
+            if (_arm) _assistant.Pause(Tr("切回游戏后开始自动操作", "Return to the game to start auto play"));
         }
     }
 
-    public void Pause(string reason = "已暂停，请手动接管")
+    public void Pause(string? reason = null)
     {
         Interlocked.Increment(ref _inputEpoch);
         lock (_sync)
         {
             _arm = false;
             _mouse = null;
-            _assistant.Pause(reason);
+            _assistant.Pause(reason ?? Tr("已暂停，请手动接管", "Paused. Please take over."));
         }
     }
 
@@ -136,7 +137,7 @@ internal sealed class Session : IDisposable
     {
         if (_latest is { Table: { } table } last) _latest = last with { Table = table with {
             Position = _assistant.Position, Suggestion = null, Ready = false, Paused = _assistant.Paused,
-            Automatic = false, Alert = null, Status = _assistant.Paused ? "记录已修改" : "正在核对牌局" } };
+            Automatic = false, Alert = null, Status = _assistant.Paused ? Tr("记录已修改", "History updated") : Tr("正在核对牌局", "Checking table") } };
     }
 
     public void Edit(VersionKey? expected, DealStart start, Turn[] turns)
@@ -146,7 +147,7 @@ internal sealed class Session : IDisposable
         {
             _arm = false;
             _mouse = null;
-            if (_assistant.Position?.Version != expected) throw new InvalidOperationException("出牌记录已更新，请取消并重新更正。");
+            if (_assistant.Position?.Version != expected) throw new InvalidOperationException(Tr("出牌记录已更新，请取消并重新更正。", "History changed. Cancel and edit again."));
             _assistant.Correct(start, turns);
             UpdateTable();
             if (_preferences.LogEnabled) Preferences.Log("correction", new
@@ -176,7 +177,7 @@ internal sealed class Session : IDisposable
         catch (Exception ex)
         {
             Pause();
-            var error = (IsReplay ? "无法读取录像" : "窗口采集中断") + " / " + ex.Message;
+            var error = (IsReplay ? Tr("无法读取录像", "Cannot read replay") : Tr("窗口采集中断", "Capture interrupted")) + " / " + ex.Message;
             _latest = new(null, null, default, default, default, "", error, true);
             if (_preferences.LogEnabled) Preferences.Log("error", new { type = ex.GetType().Name, ex.HResult, reason = !IsReplay && ex is IOException ? ex.Message : null });
         }
@@ -209,16 +210,16 @@ internal sealed class Session : IDisposable
         {
             token.ThrowIfCancellationRequested();
             var tick = timer.Elapsed;
-            if (!GameWindow.Exists(window.Handle)) throw new IOException("目标窗口已关闭。");
-            if (!window.Active && Automatic && !ArmPending && !Paused) Pause("游戏失焦，已暂停");
+            if (!GameWindow.Exists(window.Handle)) throw new IOException(Tr("目标窗口已关闭。", "The game window closed."));
+            if (!window.Active && Automatic && !ArmPending && !Paused) Pause(Tr("游戏失焦，已暂停", "Game lost focus. Paused."));
             using var shot = await source.ReadAsync();
             if (shot == null || shot.Timestamp <= last)
             {
                 if (timer.Elapsed - lastPreview > TimeSpan.FromSeconds(1.1))
                 {
-                    if (Automatic && !Paused && !ArmPending) Pause("未收到新的游戏画面");
+                    if (Automatic && !Paused && !ArmPending) Pause(Tr("未收到新的游戏画面", "No new game frames"));
                     _latest = new(null,null,default,tick,default,source.Name,
-                        window.Active ? "未收到新帧，请检查窗口模式或更换采集方式" : "等待游戏窗口回到前台");
+                        window.Active ? Tr("未收到新帧，请检查窗口模式或更换采集方式", "No new frames. Check window mode or change capture settings.") : Tr("等待游戏窗口回到前台", "Waiting for game focus"));
                 }
                 await Task.Delay(25, token);
                 continue;
@@ -227,7 +228,7 @@ internal sealed class Session : IDisposable
             lastPreview = tick;
             if (geometry != shot.Geometry)
             {
-                if (geometry.IsValid) Pause("窗口位置或缩放改变，请核对后恢复");
+                if (geometry.IsValid) Pause(Tr("窗口位置或缩放改变，请核对后恢复", "Window position or scale changed. Check before resuming."));
                 geometry = shot.Geometry;
             }
             var epoch = Volatile.Read(ref _inputEpoch);
@@ -237,7 +238,7 @@ internal sealed class Session : IDisposable
             bool Active() => epoch == Volatile.Read(ref _inputEpoch) && !_disposed && window.Active && Fresh() && config == _preferences && !token.IsCancellationRequested;
             string? Send(ClickIntent intent)
             {
-                if (privilege) return "系统权限不同，无法发送输入";
+                if (privilege) return Tr("系统权限不同，无法发送输入", "Privilege mismatch. Cannot send input.");
                 _mouse ??= new MouseOutput(window, geometry);
                 var error = _mouse.Click(intent, Active);
                 if (_preferences.LogEnabled) Preferences.Log("input", new
@@ -264,7 +265,7 @@ internal sealed class Session : IDisposable
             QueueSound(state, config.Sound.Enabled && window.Active);
             Log(state);
             _latest = new(state, Preview ? Thumbnail(shot.Image) : null, geometry, tick, default, source.Name,
-                !Fresh() ? "画面延迟过高" : privilege ? "窗口权限不同，当前只可提示" : null);
+                !Fresh() ? Tr("画面延迟过高", "Capture lag too high") : privilege ? Tr("窗口权限不同，当前只可提示", "Privilege mismatch. Hints only.") : null);
             var rest = TimeSpan.FromMilliseconds(78) - (timer.Elapsed - tick);
             if (rest > TimeSpan.Zero) await Task.Delay(rest, token);
         }
@@ -304,8 +305,8 @@ internal sealed class Session : IDisposable
             {
                 eof = true;
                 _hold = true;
-                _latest = _latest is { } last ? last with { Ended = true, Message = "回放结束" } :
-                    new(null,null,default,default,reader.Duration,"录像回放","未读到视频帧",true);
+                _latest = _latest is { } last ? last with { Ended = true, Message = Tr("回放结束", "Replay ended") } :
+                    new(null,null,default,default,reader.Duration,Tr("录像回放", "Replay"),Tr("未读到视频帧", "No video frames found"),true);
                 continue;
             }
             bool seeking = next < goal;
@@ -323,8 +324,8 @@ internal sealed class Session : IDisposable
             Log(state);
             next += interval;
             if (seeking && timer.Elapsed - lastPublished < TimeSpan.FromMilliseconds(160)) continue;
-            _latest = new(state, Thumbnail(image), default, reader.Time, reader.Duration, "录像回放",
-                seeking ? $"正在重建记录  {reader.Time:mm\\:ss} / {goal:mm\\:ss}" : null);
+            _latest = new(state, Thumbnail(image), default, reader.Time, reader.Duration, Tr("录像回放", "Replay"),
+                seeking ? (English ? $"Rebuilding history  {reader.Time:mm\\:ss} / {goal:mm\\:ss}" : $"正在重建记录  {reader.Time:mm\\:ss} / {goal:mm\\:ss}") : null);
             lastPublished = timer.Elapsed;
             var remain = interval / Speed - (timer.Elapsed - begin);
             if (!seeking && remain > TimeSpan.Zero) await Task.Delay(remain, token);

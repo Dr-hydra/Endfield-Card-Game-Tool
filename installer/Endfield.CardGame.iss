@@ -3,21 +3,22 @@
   #define InputDir "..\artifacts\publish"
 #endif
 #ifndef AppVersion
-  #define AppVersion "0.2.5"
+  #define AppVersion "0.2.6"
 #endif
 #define AppExe "Endfield.CardGame.exe"
 #define ProjectUrl "https://github.com/Dr-hydra/Endfield-Card-Game-Tool"
 
 [Setup]
 AppId=Dr-hydra.Endfield.CardGame
-AppName=环带斗牌助手
-AppVerName=环带斗牌助手 {#AppVersion}
+AppName={cm:ToolName}
+AppVerName={cm:ToolName} {#AppVersion}
 SetupIconFile=..\src\Endfield.CardGame\Cards.ico
 DisableDirPage=no
 AllowNoIcons=yes
 DisableProgramGroupPage=yes
-ShowLanguageDialog=no
-VersionInfoDescription=环带斗牌助手安装程序
+ShowLanguageDialog=auto
+VersionInfoDescription=Endfield Cards Setup
+VersionInfoProductName=Endfield Cards
 AppVersion={#AppVersion}
 AppPublisher=Dr-hydra
 AppPublisherURL={#ProjectUrl}
@@ -39,8 +40,20 @@ Name: "chinesesimp"; MessagesFile: "..\artifacts\ref\ChineseSimplified.isl"
 #endif
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+english.ToolName=Endfield Cards
+english.MissingComponent=Could not find %1.%nYou can install it from Microsoft after setup. Open the download page now?
+english.CppRuntime=Microsoft Visual C++ x64 Runtime
+english.MicrosoftLocale=en-us
+#if FileExists("..\artifacts\ref\ChineseSimplified.isl")
+chinesesimp.ToolName=环带斗牌助手
+chinesesimp.MissingComponent=未检测到 %1。%n安装助手后，可从微软官网下载并安装此组件。现在打开下载页吗？
+chinesesimp.CppRuntime=Microsoft Visual C++ x64 运行库
+chinesesimp.MicrosoftLocale=zh-cn
+#endif
+
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#InputDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -54,8 +67,8 @@ Source: "{#InputDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#InputDir}\THIRD-PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\环带斗牌助手"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\环带斗牌助手"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autoprograms}\{cm:ToolName}"; Filename: "{app}\{#AppExe}"
+Name: "{autodesktop}\{cm:ToolName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Code]
 function HasDesktop10: Boolean;
@@ -86,8 +99,7 @@ procedure OfferDownload(const ComponentName, Address: String);
 var
   Code: Integer;
 begin
-  if MsgBox('未检测到 ' + ComponentName + '。' + #13#10 +
-    '安装助手后，可从微软官网下载并安装此组件。现在打开下载页吗？',
+  if MsgBox(FmtMessage(CustomMessage('MissingComponent'), [ComponentName]),
     mbConfirmation, MB_YESNO) = IDYES then
     ShellExec('open', Address, '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
@@ -96,8 +108,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and not WizardSilent then begin
     if not HasDesktop10 then
-      OfferDownload('.NET 10 Desktop Runtime x64', 'https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0');
+      OfferDownload('.NET 10 Desktop Runtime x64', 'https://dotnet.microsoft.com/' + CustomMessage('MicrosoftLocale') + '/download/dotnet/10.0');
     if not HasCppRuntime then
-      OfferDownload('Microsoft Visual C++ x64 运行库', 'https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist');
+      OfferDownload(CustomMessage('CppRuntime'), 'https://learn.microsoft.com/' + CustomMessage('MicrosoftLocale') + '/cpp/windows/latest-supported-vc-redist');
   end;
 end;

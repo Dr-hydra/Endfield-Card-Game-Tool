@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Endfield.CardGame.Vision;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
@@ -20,8 +21,29 @@ public partial class CalibrationPanel : UserControl
     public CalibrationPanel()
     {
         InitializeComponent();
-        AreaList.ItemsSource = Layout.Zones.Values.Select(z => z.Name).ToArray();
-        AreaList.SelectedIndex = 0;
+        RefreshLanguage();
+    }
+
+    internal void RefreshLanguage()
+    {
+        Feedback.SetResourceReference(TextBlock.TextProperty, "Ui.CalibrationHint");
+        int selected = Math.Max(0, AreaList.SelectedIndex);
+        AreaList.ItemsSource = _areas.Select(area => English ? area switch
+        {
+            Area.Frame => "Full table",
+            Area.Bottom => "Three bonus cards at the top",
+            Area.LeftInfo => "Left role and card count",
+            Area.RightInfo => "Right role and card count",
+            Area.SelfInfo => "Your role and card count",
+            Area.Left => "Left play and timer",
+            Area.Right => "Right play and timer",
+            Area.Self => "Your play and timer",
+            Area.Hand => "Your hand",
+            Area.Pass => "Pass button (bottom left)",
+            Area.Play => "Play button (bottom right)",
+            _ => Layout.Zones[area].Name
+        } : Layout.Zones[area].Name).ToArray();
+        AreaList.SelectedIndex = selected;
     }
 
     internal void Load(Layout layout)
@@ -105,7 +127,7 @@ public partial class CalibrationPanel : UserControl
         if (box.Valid && box.Width * Stage.Width > 3 && box.Height * Stage.Height > 3)
         {
             _layout.Overrides[Current] = box;
-            Feedback.Text = "已调整，保存后对新画面生效。";
+            Feedback.Text = Tr("已调整，保存后对新画面生效。", "Region updated. Save to apply to new frames.");
         }
         Paint();
     }

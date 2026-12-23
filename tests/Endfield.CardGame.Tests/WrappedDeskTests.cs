@@ -50,6 +50,28 @@ public class WrappedDeskTests
     }
 
     [Fact]
+    public void PassLabelsDistinguishBothScriptsFromIncompleteText()
+    {
+        using var image = new Mat(1080,1920,MatType.CV_8UC3,Scalar.All(45));
+        var reader = new Recognizer();
+        var layout = new Layout();
+        void Glyph(int x, int width, int height) =>
+            Cv2.Rectangle(image, new Rect(663+x,406-height,width,height),Scalar.All(245),-1);
+        DeskKind Read() => reader.ReadDesk(image,layout,Seat.Left).Kind;
+
+        // Bounding boxes for the seven letters in the English replay.
+        Glyph(-57,17,25); Glyph(-37,19,18); Glyph(-13,11,18);
+        Glyph(0,14,26); Glyph(16,17,18); Glyph(37,5,17);
+        Assert.NotEqual(DeskKind.Pass, Read());
+        Glyph(46,13,23);
+        Assert.Equal(DeskKind.Pass, Read());
+
+        image.SetTo(Scalar.All(45));
+        Glyph(-35,31,30); Glyph(3,31,30);
+        Assert.Equal(DeskKind.Pass, Read());
+    }
+
+    [Fact]
     public void PartialStraightCannotReplaceAnEightCardLead()
     {
         var tracker = new Endfield.CardGame.Core.Tracker();

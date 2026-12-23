@@ -7,7 +7,7 @@
       <Rectangle Fill="{StaticResource Mesh}"/>
       <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center">
         <TextBlock Text="//  C A L I B R A T I O N" Style="{StaticResource En}" Foreground="{StaticResource Accent}"/>
-        <TextBlock Text="请先连接游戏或打开录像" Style="{StaticResource Heading}" Foreground="White" Margin="0,7,0,0"/>
+        <TextBlock Text="{DynamicResource Ui.NeedSource}" Style="{StaticResource Heading}" Foreground="White" Margin="0,7,0,0"/>
       </StackPanel>
       <Viewbox Stretch="Uniform" Margin="8">
         <Grid x:Name="Stage" Width="960" Height="540" Visibility="Collapsed" ClipToBounds="True">
@@ -21,21 +21,21 @@
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="70"/><RowDefinition Height="42"/></Grid.RowDefinitions>
         <StackPanel>
           <TextBlock Style="{StaticResource En}" Text="//  C A L I B R A T I O N"/>
-          <TextBlock Style="{StaticResource Heading}" Text="画面校准" Margin="0,5,0,12"/>
-          <TextBlock Style="{StaticResource Note}" LineHeight="21" Text="选中要调整的区域，在左侧按住鼠标拖出新框。先框好整幅牌桌，排除黑边，再微调局部。"/>
+          <TextBlock Style="{StaticResource Heading}" Text="{DynamicResource Ui.Calibration}" Margin="0,5,0,12"/>
+          <TextBlock Style="{StaticResource Note}" LineHeight="21" Text="{DynamicResource Ui.RegionHint}"/>
           <ComboBox x:Name="AreaList" Margin="0,17,0,13" SelectionChanged="SelectArea"/>
-          <TextBlock Style="{StaticResource Note}" Text="左上角位置及宽高"/>
+          <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.Geometry}"/>
           <TextBlock x:Name="Coords" Style="{StaticResource Numeric}" FontSize="16" Margin="0,5,0,10"/>
-          <CheckBox x:Name="AllAreas" Content="显示所有区域" IsChecked="True" Click="SelectArea"/>
+          <CheckBox x:Name="AllAreas" Content="{DynamicResource Ui.AllAreas}" IsChecked="True" Click="SelectArea"/>
           <Grid Margin="0,12,0,9">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="9"/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <Button Content="还原此区域" Click="ResetArea"/>
-            <Button Grid.Column="2" Content="全部还原" Click="ResetAll"/>
+            <Button Content="{DynamicResource Ui.ResetArea}" Click="ResetArea"/>
+            <Button Grid.Column="2" Content="{DynamicResource Ui.ResetAll}" Click="ResetAll"/>
           </Grid>
-          <Button Content="更新参考帧" Click="Capture"/>
+          <Button Content="{DynamicResource Ui.Capture}" Click="Capture"/>
         </StackPanel>
-        <TextBlock Grid.Row="1" Style="{StaticResource Note}" x:Name="Feedback" Text="校准适用于窗口和回放。保存后会清除待执行动作。" LineHeight="20" VerticalAlignment="Center"/>
-        <Button Grid.Row="2" Style="{StaticResource Primary}" Content="保存校准" Click="Save"/>
+        <TextBlock Grid.Row="1" Style="{StaticResource Note}" x:Name="Feedback" Text="{DynamicResource Ui.CalibrationHint}" LineHeight="20" VerticalAlignment="Center"/>
+        <Button Grid.Row="2" Style="{StaticResource Primary}" Content="{DynamicResource Ui.SaveCalibration}" Click="Save"/>
       </Grid>
     </Border>
   </Grid>

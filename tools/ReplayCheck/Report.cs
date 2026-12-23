@@ -47,6 +47,13 @@ public static class Report
             var desk = o.At(seat);
             Count("desk",o, !desk.HasMove ? null : desk.Cards == move);
         }
+        if (game.TryGetProperty("coveredSamples", out var covered))
+            foreach (var sample in covered.EnumerateArray())
+            {
+                var o = Frame(sample.GetDouble());
+                if (o.Stage != Stage.Covered || o.Hand != null || o.Slots.Length != 0)
+                    throw new InvalidDataException($"Expected an obscured hand at {o.Time.TotalSeconds:F3}");
+            }
         if (game.TryGetProperty("buttons",out var controls))
             foreach (var b in controls.EnumerateArray())
             {

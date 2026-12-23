@@ -4,12 +4,12 @@
 
 [最新版本](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/latest) · [快速开始](#快速开始) · [常见问题](#常见问题) · [反馈问题](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/issues) · [构建与验证](#构建与验证)
 
-## 下载 v0.2.5
+## 下载 v0.2.6
 
 | Windows x64 | 大小 | 如何启动 |
 | --- | ---: | --- |
-| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.5/Endfield-Card-Game-Tool-0.2.5-win-x64.exe)** | 约 41 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」。 |
-| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.5/Endfield-Card-Game-Tool-0.2.5-portable.zip)** | 约 55 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models`、`Music`、`Soundboard` 文件夹和所有 DLL。 |
+| **[安装版 EXE](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.6/Endfield-Card-Game-Tool-0.2.6-win-x64.exe)** | 约 41 MiB | 运行安装程序，从开始菜单打开「环带斗牌助手」或「Endfield Cards」。 |
+| **[绿色版 ZIP](https://github.com/Dr-hydra/Endfield-Card-Game-Tool/releases/download/v0.2.6/Endfield-Card-Game-Tool-0.2.6-portable.zip)** | 约 55 MiB | 完整解压到独立目录，运行 `Endfield.CardGame.exe`。请保留 `Models`、`Music`、`Soundboard` 文件夹和所有 DLL。 |
 
 两种版本功能相同，均含 HyperDou-Net 1.0 和 CPU 推理库。GitHub 发布页中的 `Source code` 仅供开发者构建。
 
@@ -18,6 +18,12 @@
 - **更新**　先退出旧版。安装版可覆盖安装，绿色版建议解压到新目录。两种版本共用当前 Windows 用户的设置。
 
 ## 快速开始
+
+支持中英文游戏画面识别。可点主窗口右上角的 **English / 中文** 即时切换语言，选择会自动保存。首次使用时，中文系统显示中文，其他系统显示英文。切换助手语言不会更换语音包或游戏语言。
+
+**English** · Select **English** in the top right to switch the interface and overlay. Your choice is saved. Use **Connect** for a live game or **Open replay** for a local video. Start with **Hints** to check recognition. **Auto play** controls the mouse for one game. **Start series** also handles matchmaking. Use **Pause** to take over.
+
+The bundled voices are in Chinese. Recognition has been checked against Chinese and English replays. The assistant recognizes both **Stand** and **Forfeit** as passes during play. In **History**, use `You`, `Left`, `Right`, `SJ` (small joker), `BJ` (big joker) and `Pass`.
 
 1. 打开游戏并进入活动主页，建议使用 **16∶9 无边框窗口**。首次使用可先在训练模式核对识别结果。
 2. 启动助手，在「对局」页选择 `Endfield`，点击「连接游戏」。切回游戏即可看到悬浮层。
@@ -95,7 +101,7 @@
 | --- | --- |
 | 找不到游戏窗口或看不到悬浮层 | 刷新窗口列表后重新连接，确认游戏在前台。独占全屏下可尝试无边框窗口。窗口采集不可用时，可在设置里改用可见区域截屏。 |
 | 提示「桌面牌未读全」 | 等待出牌动画结束。若持续出现，先手动接管，再到「画面校准」框选整幅牌桌、排除黑边，按需微调出牌区。 |
-| 炸弹、王炸或顺子动画遮住出牌 | 开发版会等待动画结束。本人手牌和各家余数已稳定且能确认出牌时，记录来源显示「手牌差」。对手牌面未读全时继续等待，助手不会因动画重复提交。 |
+| 炸弹、王炸或顺子动画遮住出牌 | 助手会等待动画结束。本人手牌和各家余数已稳定且能确认出牌时，记录来源显示「手牌差」。对手牌面未读全时继续等待，助手不会因动画重复提交。 |
 | 余牌显示问号 | 中途接入或漏读后，先前的点数分布无法确认。助手会在局面可核实时继续。也可到「牌局记录」补齐开局手牌和行动。 |
 | 自动操作暂停 | 检查焦点、遮挡、倒计时和实际抬起的牌。核对后点「恢复」。选择三人模式和叫抢最多补点两次，开始匹配、再来一局和正式出牌不会重复提交。 |
 
@@ -117,7 +123,7 @@
 
 [规格书](Skydive/斗地主悬浮助手规格书-v2.md) · [回放标注](Skydive/斗地主回放标注.json) · [第三方组件与模型来源](THIRD-PARTY.md)
 
-v0.2.5 通过 123 项自动化测试。两局标注数据共 41 次行动，覆盖座位、牌面、余数和播报事件。录像和模拟输入无法覆盖所有实机环境，画面遮挡、非标准宽高比和游戏更新仍可能造成误识别。
+v0.2.6 通过 126 项自动化测试。三局中英文录像标注数据共 87 次行动，覆盖座位、牌面、余数和播报事件。录像和模拟输入无法覆盖所有实机环境，画面遮挡、非标准宽高比和游戏更新仍可能造成误识别。
 
 <details>
 <summary>从源码构建 Windows x64 版本</summary>
@@ -134,7 +140,7 @@ dotnet test Endfield.CardGame.slnx -c Release
 ./tools/Publish.ps1 -Versioned
 ```
 
-安装器生成在 `artifacts/installer/`，绿色版目录为 `artifacts/portable-0.2.5/`。只需要绿色版目录时可加 `-DirectoryOnly`。使用 `PrepareModels.ps1 -IncludeBaseline` 可额外下载 DouZero-WP 作开发对照，其权重不进入发布包。
+安装器生成在 `artifacts/installer/`，绿色版目录为 `artifacts/portable-0.2.6/`。只需要绿色版目录时可加 `-DirectoryOnly`。使用 `PrepareModels.ps1 -IncludeBaseline` 可额外下载 DouZero-WP 作开发对照，其权重不进入发布包。
 
 </details>
 
@@ -146,6 +152,7 @@ dotnet test Endfield.CardGame.slnx -c Release
 ```powershell
 $labels = "Skydive/斗地主回放标注.json"
 dotnet run -c Release --project tools/ReplayCheck -- verify 202612231549.mp4 12 0 $labels A --simulate artifacts/Models
+dotnet run -c Release --project tools/ReplayCheck -- verify QQ20261224-031943.mp4 12 0 $labels EN1 --simulate artifacts/Models
 dotnet run -c Release --project tools/ReplayCheck -- verify QQ20261223-154028-HD.mp4 12 0 $labels B1 _ _ A --simulate artifacts/Models
 ```
 

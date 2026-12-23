@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Endfield.CardGame.Cloud;
 using System.Diagnostics;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Core;
 
@@ -31,8 +32,8 @@ public sealed class Decisions(string modelFolder, HttpClient http, Func<CloudOpt
     {
         var start = Stopwatch.GetTimestamp();
         var moves = p.Legal();
-        if (moves.Length == 0) throw new InvalidOperationException("当前无法出牌。");
-        if (moves.Length == 1) return new(p.Version, moves[0], "唯一可选", TimeSpan.Zero);
+        if (moves.Length == 0) throw new InvalidOperationException(Tr("当前无法出牌。", "Cannot play right now."));
+        if (moves.Length == 1) return new(p.Version, moves[0], Tr("唯一可选", "Only legal move"), TimeSpan.Zero);
 
         Move move;
         string engine;
@@ -48,7 +49,7 @@ public sealed class Decisions(string modelFolder, HttpClient http, Func<CloudOpt
                 if (available < budget) budget = available;
             }
             var answer = await Client(remote).DecideAsync(request, credential(remote), budget, cancel).ConfigureAwait(false);
-            if (answer.RequestId != request.Id) throw new InvalidDataException("决策已过期。");
+            if (answer.RequestId != request.Id) throw new InvalidDataException(Tr("决策已过期。", "Decision expired."));
             move = moves[answer.ActionId - 1];
             engine = remote.Model;
         }
@@ -64,7 +65,7 @@ public sealed class Decisions(string modelFolder, HttpClient http, Func<CloudOpt
             }
         }
         cancel.ThrowIfCancellationRequested();
-        if (!moves.Contains(move)) throw new InvalidDataException("无法匹配当前合法动作。");
+        if (!moves.Contains(move)) throw new InvalidDataException(Tr("无法匹配当前合法动作。", "No matching legal move."));
         return new(p.Version, move, engine, Stopwatch.GetElapsedTime(start));
     }
 
@@ -82,7 +83,7 @@ public sealed class Decisions(string modelFolder, HttpClient http, Func<CloudOpt
 
     public async Task<BidDecision> BidAsync(Auction bid, DecisionOptions options, int seconds, CancellationToken token)
     {
-        if (bid.Hand.Count != 17) throw new InvalidOperationException("争夺手牌不完整");
+        if (bid.Hand.Count != 17) throw new InvalidOperationException(Tr("争夺手牌不完整", "Incomplete bidding hand"));
         if (options.Cloud)
         {
             var remote = options.Remote;
@@ -105,8 +106,8 @@ public sealed class Decisions(string modelFolder, HttpClient http, Func<CloudOpt
             var file = Path.Combine(modelFolder, "hyperdou.onnx");
             if (File.Exists(file)) return new HyperDouPolicy(file);
         }
-        catch (Exception ex) { throw new InvalidDataException("本地模型无法载入，请修复安装。", ex); }
-        throw new FileNotFoundException("未找到本地模型，请修复安装。");
+        catch (Exception ex) { throw new InvalidDataException(Tr("本地模型无法载入，请修复安装。", "Cannot load the local model. Repair the installation."), ex); }
+        throw new FileNotFoundException(Tr("未找到本地模型，请修复安装。", "Local model missing. Repair the installation."));
     }
 
     private CloudDecisionClient Client(CloudOptions remote)
@@ -114,7 +115,7 @@ public sealed class Decisions(string modelFolder, HttpClient http, Func<CloudOpt
         if (!Uri.TryCreate(remote.Endpoint.Trim(), UriKind.Absolute, out var url) ||
             url.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(url.UserInfo) ||
             string.IsNullOrWhiteSpace(remote.Model))
-            throw new InvalidOperationException("请在设置中填写服务地址和模型名。");
+            throw new InvalidOperationException(Tr("请在设置中填写服务地址和模型名。", "Enter the API endpoint and model in Settings."));
         return new(http, url, remote.Protocol, remote.Model.Trim());
     }
 

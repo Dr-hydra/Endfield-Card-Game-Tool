@@ -106,11 +106,23 @@ internal sealed class CardReader(Mat frame, Mat green, Layout layout)
         bool me = seat == Seat.Self;
         var center = seat switch { Seat.Left => 663, Seat.Right => 1257, _ => 960 };
         int y = me ? 589 : 393;
-        var badge = new Rect(center - 58, y - 25, 116, 50);
-        var caption = GlyphReader.Components(green, badge, true, 161, 26, 38)
-            .Where(b => b.Width is >= 26 and <= 40 && Math.Abs(b.Y + b.Height / 2 - y) < 4).ToArray();
-        return caption.Length == 2 && Math.Abs(caption[0].X - center + 35) < 5 &&
-            Math.Abs(caption[1].X - center - 3) < 4;
+        var badge = new Rect(center - 72, y - 25, 144, 50);
+        var glyphs = GlyphReader.Components(green, badge, true, 161, 14, 38);
+        var caption = glyphs.Where(b => b.Height >= 26 && b.Width is >= 26 and <= 40 &&
+            Math.Abs(b.Y + b.Height / 2 - y) < 4).ToArray();
+        if (caption.Length == 2 && Math.Abs(caption[0].X - center + 35) < 5 &&
+            Math.Abs(caption[1].X - center - 3) < 4) return true;
+
+        // English "Forfeit" has seven letters on a common baseline. The
+        // initial F and central f extend above the lowercase letters.
+        if (glyphs.Count != 7) return false;
+        int half = me ? 63 : 58;
+        return Math.Abs(glyphs[0].X - center + half) <= 5 &&
+            Math.Abs(glyphs[6].Right - center - half) <= 5 &&
+            Math.Abs(glyphs[3].X - center) <= 4 && glyphs[5].Width <= 8 &&
+            glyphs[0].Height >= 22 && glyphs[3].Height >= 23 &&
+            glyphs[1].Height <= 22 && glyphs[4].Height <= 22 &&
+            glyphs.All(g => g.Width <= 23 && Math.Abs(g.Bottom - y - 13) <= 3);
     }
 
     public Desk DeskFor(Seat seat)

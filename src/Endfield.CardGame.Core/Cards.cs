@@ -2,6 +2,7 @@
 using System.Numerics;
 using System.Text.RegularExpressions;
 using Endfield.CardGame.Cloud;
+using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame.Core;
 
@@ -9,10 +10,29 @@ public static class Seats
 {
     public static Seat Next(this Seat seat) => (Seat)(((int)seat + 1) % 3);
     public static Seat Previous(this Seat seat) => (Seat)(((int)seat + 2) % 3);
-    public static string Label(this Seat seat) => seat switch
+    public static string Label(this Seat seat) => seat.Label(English);
+    private static string Label(this Seat seat, bool english) => seat switch
     {
-        Seat.Self => "本人", Seat.Left => "左侧", Seat.Right => "右侧", _ => "未知"
+        Seat.Self => english ? "You" : "本人",
+        Seat.Left => english ? "Left" : "左侧",
+        Seat.Right => english ? "Right" : "右侧",
+        _ => english ? "Unknown" : "未知"
     };
+
+    // An edit may have been started before the language changed.
+    public static Seat? ReadPrefix(ref string line)
+    {
+        foreach (var seat in Enum.GetValues<Seat>())
+        {
+            foreach (var label in new[] { seat.Label(false), seat.Label(true), seat.ToString() })
+            {
+                if (!line.StartsWith(label, StringComparison.OrdinalIgnoreCase)) continue;
+                line = line[label.Length..].TrimStart(' ', '：', ':', '\t');
+                return seat;
+            }
+        }
+        return null;
+    }
 }
 
 // Each nibble holds one rank count in ascending order. Default is the empty set (pass).
@@ -37,9 +57,9 @@ public readonly record struct Cards
     public bool Contains(Cards other) => (((_data | Guards) - other._data) & Guards) == Guards;
     public bool CanAdd(Cards other) => new Cards(Deck._data - _data).Contains(other);
     public static Cards operator +(Cards lhs, Cards rhs) => lhs.CanAdd(rhs)
-        ? new(lhs._data + rhs._data) : throw new ArgumentException("相同点数超过一副牌的数量。");
+        ? new(lhs._data + rhs._data) : throw new ArgumentException(Tr("相同点数超过一副牌的数量。", "Too many cards of the same rank."));
     public static Cards operator -(Cards lhs, Cards rhs) => lhs.Contains(rhs)
-        ? new(lhs._data - rhs._data) : throw new ArgumentException("扣除的牌超出现有数量。");
+        ? new(lhs._data - rhs._data) : throw new ArgumentException(Tr("扣除的牌超出现有数量。", "Cannot remove more cards than available."));
     public IEnumerable<int> Ranks(bool descending = false)
     {
         for (var i = 0; i < 15; ++i)
@@ -49,8 +69,8 @@ public readonly record struct Cards
         }
     }
     public string[] Tokens() => Ranks(true).Select(r => Names[r]).ToArray();
-    public static string Label(int rank) => rank switch { Small => "小王", Big => "大王", _ => Names[rank] };
-    public string Display(string separator = " ") => Empty ? "过牌" : string.Join(separator, Ranks(true).Select(Label));
+    public static string Label(int rank) => rank switch { Small => Tr("小王", "SJ"), Big => Tr("大王", "BJ"), _ => Names[rank] };
+    public string Display(string separator = " ") => Empty ? Tr("过牌", "Pass") : string.Join(separator, Ranks(true).Select(Label));
     public override string ToString() => string.Join("", Tokens());
 
     public static Cards From(IEnumerable<int> ranks)
@@ -62,14 +82,14 @@ public readonly record struct Cards
     public static Cards Parse(string text)
     {
         text = Regex.Replace(text.ToUpperInvariant(), @"[\s,，、]+", "").Replace("大王", "BJ").Replace("小王", "SJ");
-        if (text is "" or "-" or "不出" or "放弃" or "过" or "过牌" or "PASS") return default;
+        if (text is "" or "-" or "不出" or "放弃" or "过" or "过牌" or "PASS" or "STAND" or "FORFEIT") return default;
         Cards result = default;
         for (int i = 0; i < text.Length;)
         {
             var two = i + 1 < text.Length ? text.Substring(i, 2) : "";
             var token = two is "SJ" or "BJ" or "10" ? two : text[i].ToString();
             var rank = Array.IndexOf(Names, token == "T" ? "10" : token);
-            if (rank < 0) throw new FormatException($"不认识的点数 {token}。");
+            if (rank < 0) throw new FormatException(English ? $"Unknown rank {token}." : $"不认识的点数 {token}。");
             result += Of(rank);
             i += token.Length;
         }
