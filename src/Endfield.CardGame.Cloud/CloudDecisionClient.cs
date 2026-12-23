@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Endfield.CardGame.Cloud;
+
+public enum CloudProtocol { ChatCompletions, Responses }
+
+[JsonConverter(typeof(JsonStringEnumConverter<Seat>))]
+public enum Seat { Self, Left, Right }
+
+public sealed record Play(Seat Seat, string[] Cards);
+public sealed record CardCounts(int Self, int Left, int Right);
+public sealed record TableView(Seat Landlord, string[] Hand, string[] Bottom,
+    CardCounts Remaining, Play? ToBeat, Play[] History, bool HistoryComplete);
+
+// Use a fresh ID on every attempt. The caller checks it again before acting.
+public sealed record DecisionRequest(Guid Id, TableView Table, string[][] LegalMoves);
+public sealed record Decision(Guid RequestId, int ActionId, IReadOnlyList<string> Cards);
+
+public sealed class CloudDecisionClient(HttpClient http, Uri apiBase, CloudProtocol protocol, string model)
+{
+    private const string Instructions = """
+        你为标准三人斗地主中当前行动的 Self 选牌，以本方获胜为目标。
+        顺序 Self → Left → Right → Self。landlord 指地主座位，其他两座为农民队友。
+        SJ 为小王，BJ 为大王。toBeat 为 null 时领出。空牌数组表示过牌。
+        historyComplete 为 false 时历史不完整。其他玩家手牌未知。
+        只从 legalMoves 中选一个动作，返回 JSON 对象，action_id 为对应整数 id。
+        """;
+
+    private static readonly object Schema = new
+    {
+        type = "object",
+        properties = new { action_id = new { type = "integer" } },
+        required = new[] { "action_id" },
+        additionalProperties = false
+    };
+
+    public async Task<Decision> DecideAsync(DecisionRequest request, string? apiKey,
+        TimeSpan budget, CancellationToken cancellationToken = default)
+    {
+        if (budget <= TimeSpan.Zero) throw new TimeoutException("没有剩余决策时间。");
+        if (request.LegalMoves.Length == 0) throw new ArgumentException("缺少合法动作。", nameof(request));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(budget);
+        var token = deadline.Token;
+        token.ThrowIfCancellationRequested();
+
+        // Freeze the mapping before dispatch. Never index a newer hand with a previous reply.
+        var moves = request.LegalMoves.Select((cards, i) => new { id = i + 1, cards = cards.ToArray() }).ToArray();
+        var input = JsonSerializer.Serialize(new { request.Table, legalMoves = moves }, JsonSerializerOptions.Web);
+        using var message = BuildRequest(input);
+        if (!string.IsNullOrWhiteSpace(apiKey))
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+
+        try
+        {
+            using var response = await http.SendAsync(message, token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            using var body = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false));
+            var output = protocol == CloudProtocol.ChatCompletions
+                ? ReadChat(body.RootElement) : ReadResponses(body.RootElement);
+            var id = ReadActionId(output, moves.Length);
+            token.ThrowIfCancellationRequested();
+            return new Decision(request.Id, id, Array.AsReadOnly(moves[id - 1].cards));
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("云端决策超时。", ex);
+        }
+        catch (JsonException)
+        {
+            throw new InvalidDataException("云端返回的 JSON 无效。");
+        }
+    }
+
+    private HttpRequestMessage BuildRequest(string input)
+    {
+        var path = protocol switch
+        {
+            CloudProtocol.ChatCompletions => "/chat/completions",
+            CloudProtocol.Responses => "/responses",
+            _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+        };
+        var uri = new UriBuilder(apiBase);
+        uri.Path = uri.Path.TrimEnd('/');
+        if (uri.Path.Length == 0 || uri.Path == "/") uri.Path = "/v1";
+        if (!uri.Path.EndsWith(path, StringComparison.OrdinalIgnoreCase)) uri.Path += path;
+
+        const string name = "play_decision";
+        object payload = protocol == CloudProtocol.ChatCompletions
+            ? new
+            {
+                model, stream = false, store = false,
+                messages = new[] { new { role = "system", content = Instructions }, new { role = "user", content = input } },
+                response_format = new { type = "json_schema", json_schema = new { name, strict = true, schema = Schema } }
+            }
+            : new
+            {
+                model, stream = false, store = false, instructions = Instructions, input,
+                text = new { format = new { type = "json_schema", name, strict = true, schema = Schema } }
+            };
+        return new HttpRequestMessage(HttpMethod.Post, uri.Uri) { Content = JsonContent.Create(payload) };
+    }
+
+    private static string ReadChat(JsonElement root)
+    {
+        var choices = Field(root, "choices", JsonValueKind.Array);
+        if (choices.GetArrayLength() != 1 || !Is(choices[0], "finish_reason", "stop"))
+            throw new InvalidDataException("Chat 未返回唯一完整结果。");
+        var msg = Field(choices[0], "message", JsonValueKind.Object);
+        if (!Is(msg, "role", "assistant") ||
+            (msg.TryGetProperty("refusal", out var refusal) && refusal.ValueKind != JsonValueKind.Null))
+            throw new InvalidDataException("模型拒答或回复角色无效。");
+        return Field(msg, "content", JsonValueKind.String).GetString()!;
+    }
+
+    private static string ReadResponses(JsonElement root)
+    {
+        if (!Is(root, "status", "completed")) throw new InvalidDataException("Responses 未完成。");
+        string? answer = null;
+        foreach (var item in Field(root, "output", JsonValueKind.Array).EnumerateArray())
+        {
+            if (Is(item, "type", "reasoning")) continue;
+            if (!Is(item, "type", "message") || !Is(item, "role", "assistant") ||
+                !Is(item, "status", "completed") || answer != null)
+                throw new InvalidDataException("Responses 消息异常。");
+            var content = Field(item, "content", JsonValueKind.Array);
+            if (content.GetArrayLength() != 1 || !Is(content[0], "type", "output_text"))
+                throw new InvalidDataException("模型拒答或未返回唯一文本。");
+            answer = Field(content[0], "text", JsonValueKind.String).GetString();
+        }
+        return answer ?? throw new InvalidDataException("Responses 缺少结果。");
+    }
+
+    private static int ReadActionId(string output, int count)
+    {
+        using var doc = JsonDocument.Parse(output);
+        var root = doc.RootElement;
+        var value = Field(root, "action_id", JsonValueKind.Number);
+        if (root.EnumerateObject().Count() != 1 || !value.TryGetInt32(out var id) || id < 1 || id > count)
+            throw new InvalidDataException("动作编号与当前候选不符。");
+        return id;
+    }
+
+    private static bool Is(JsonElement obj, string name, string expected) =>
+        Field(obj, name, JsonValueKind.String).ValueEquals(expected);
+
+    private static JsonElement Field(JsonElement obj, string name, JsonValueKind kind) =>
+        obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) && value.ValueKind == kind
+            ? value : throw new InvalidDataException($"云端返回字段无效 {name}。");
+}

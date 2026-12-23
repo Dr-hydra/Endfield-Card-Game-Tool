@@ -1,0 +1,22 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.onnx
+*.ckpt
+*.pt
+*.pkl
+.env*
+*.local.json
+*.jsonl
+*.log
+artifacts/
+TestResults/
+# Local first draft
+/Skydive/斗地主悬浮助手规格书.md

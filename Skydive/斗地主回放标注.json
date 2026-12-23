@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "seatOrder": ["self", "left", "right"],
+  "eventFields": ["observedAtSec", "seat", "ranksOrPass", "remainingAfter"],
+  "games": [
+    {
+      "id": "A",
+      "video": "202612231549.mp4",
+      "startSampleSec": 53,
+      "landlord": "self",
+      "bottom": ["2", "BJ", "K"],
+      "selfHandAtStart": ["BJ", "SJ", "2", "2", "A", "K", "K", "Q", "Q", "Q", "9", "8", "8", "5", "5", "4", "4", "4", "3", "3"],
+      "events": [
+        [61, "self", ["5", "5", "4", "4", "3", "3"], 14],
+        [69, "left", "pass", 17],
+        [71, "right", "pass", 17],
+        [77, "self", ["Q", "Q", "Q", "4"], 10],
+        [79, "left", "pass", 17],
+        [81, "right", "pass", 17],
+        [89, "self", ["9"], 9],
+        [101, "left", ["2"], 16],
+        [103, "right", "pass", 17],
+        [105, "self", ["SJ"], 8],
+        [107.65, "left", "pass", 16],
+        [110, "right", "pass", 17],
+        [117, "self", ["8", "8"], 6],
+        [121, "left", ["10", "10"], 14],
+        [125, "right", ["A", "A"], 15],
+        [127, "self", ["2", "2"], 4],
+        [133, "left", "pass", 14],
+        [135, "right", "pass", 15],
+        [139, "self", ["K", "K"], 2],
+        [141, "left", "pass", 14],
+        [146.4, "right", "pass", 15],
+        [151, "self", ["A"], 1],
+        [153, "left", "pass", 14],
+        [155, "right", ["2"], 14],
+        [161, "self", ["BJ"], 0]
+      ],
+      "remainingAtEnd": [0, 14, 14],
+      "selfWon": true
+    },
+    {
+      "id": "B1",
+      "video": "QQ20261223-154028-HD.mp4",
+      "startSampleSec": 38,
+      "landlord": "left",
+      "bottom": ["5", "5", "2"],
+      "selfHandAtStart": ["2", "A", "A", "J", "10", "10", "9", "9", "8", "8", "7", "7", "6", "5", "4", "4", "3"],
+      "events": [
+        [42, "left", ["3", "3"], 18],
+        [50, "right", ["4", "4"], 15],
+        [51.5, "self", "pass", 17],
+        [54, "left", ["5", "5"], 16],
+        [58, "right", ["Q", "Q"], 13],
+        [61.85, "self", "pass", 17],
+        [62.5, "left", ["A", "A"], 14],
+        [65.8, "right", "pass", 13],
+        [67, "self", "pass", 17],
+        [70, "left", ["Q", "Q", "J", "J", "10", "10"], 8],
+        [73, "right", "pass", 13],
+        [74.5, "self", "pass", 17],
+        [78, "left", ["K", "K", "K", "6"], 4],
+        [79.75, "right", "pass", 13],
+        [81.85, "self", "pass", 17],
+        [84.25, "left", ["2", "2", "2", "9"], 0]
+      ],
+      "remainingAtEnd": [17, 0, 13],
+      "selfWon": false
+    }
+  ]
+}
