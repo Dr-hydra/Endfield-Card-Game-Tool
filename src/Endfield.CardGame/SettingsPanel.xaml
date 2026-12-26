@@ -104,6 +104,11 @@
             <CheckBox Content="{DynamicResource Ui.Top}" x:Name="Top"/>
             <CheckBox Content="{DynamicResource Ui.Motion}" x:Name="Motion"/>
             <Button Content="{DynamicResource Ui.ResetPosition}" Click="ResetBar" Margin="0,6,0,12" Height="35" HorizontalAlignment="Left"/>
+            <TextBlock Style="{StaticResource Note}" Text="{DynamicResource Ui.GameAudio}" Margin="0,0,0,5"/>
+            <WrapPanel Margin="0,0,0,12">
+              <Button Content="{DynamicResource Ui.MuteGame}" Click="MuteGame" Margin="0,0,8,0" Height="35"/>
+              <Button Content="{DynamicResource Ui.UnmuteGame}" Click="UnmuteGame" Height="35"/>
+            </WrapPanel>
             <Border BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="0,9,0,0">
               <StackPanel>
                 <CheckBox Content="{DynamicResource Ui.Screen}" x:Name="Screen"/>

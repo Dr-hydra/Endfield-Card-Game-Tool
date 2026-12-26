@@ -11,6 +11,7 @@
 | OpenCvSharp4 及 runtime.win.slim | 4.14.0.20261127，© shimat 及贡献者。[Apache-2.0](licenses/OpenCvSharp.txt)，[源码](https://github.com/shimat/opencvsharp/tree/d8daff7a1f66c08a28f2eaf7971c35fe45843d37)。包含 [OpenCV](https://opencv.org/license/) 精简模块，OpenCV 4.5.0 以后主项目采用 Apache-2.0。内含其他组件保留原许可。 |
 | Microsoft.Windows.SDK.NET.Ref | 10.0.19041.57，© Microsoft Corporation。Microsoft.Windows.SDK.NET.dll 和 WinRT.Runtime.dll 由 Windows 目标框架引用引入，见 [SDK 许可](https://aka.ms/WinSDKLicenseURL)、[C#/WinRT MIT 文本](licenses/CsWinRT.txt)。 |
 | System.Numerics.Tensors | 9.0.0，© Microsoft Corporation，MIT。安装目录包含该包的许可证和第三方声明。 |
+| NAudio.Wasapi 和 NAudio.Core | 2.2.1，© Mark Heath。[MIT](licenses/NAudio.txt)。用于控制游戏进程的 Windows 音频会话。 |
 | Microsoft.Windows.CsWin32 | 0.3.259，编译时生成互操作声明，© Microsoft Corporation，[MIT](licenses/CsWin32.txt)。安装目录含相应 NOTICE。 |
 | Inno Setup 6 | 安装器由 Jordan Russell 和 Martijn Laan 的 [Inno Setup](https://jrsoftware.org/isinfo.php) 构建，见[许可](licenses/InnoSetup.txt)。简体中文消息来自[上游](https://github.com/jrsoftware/issrc/blob/d65fe00f2fbe05acad95cf810c3b28b5402853a4/Files/Languages/ChineseSimplified.isl)。 |
 

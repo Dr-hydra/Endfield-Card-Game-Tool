@@ -62,6 +62,24 @@ public sealed class Recognizer
                     return Menu(Entry.Match,1660,981);
             }
         }
+        // Match success has a lime roster panel, a dark right side and a yellow rule.
+        var roster = Mean(40,110,250,110);
+        var rosterEdge = Mean(660,80,25,140);
+        var matchRight = Mean(1180,923,140,90);
+        if (Lime(roster) && Lime(rosterEdge) && matchRight.Val1 < 65 &&
+            Yellow(Mean(1690,572,180,12)))
+            return Menu(Entry.Matching,0,0);
+
+        // The table intro appears before the card counts are visible.
+        var felt = Mean(1150,530,70,28);
+        if (Cyan(Mean(852,491,34,90)) && Cyan(Mean(1025,560,37,34)) &&
+            felt.Val1 < 90 && Math.Abs(felt.Val1 - felt.Val2) < 18 &&
+            Mean(690,875,48,13).Val1 > 160)
+            return noTable with { Stage = Stage.Dealing };
+
+        static bool Lime(Scalar bgr) => bgr.Val1 > 180 && bgr.Val1 - bgr.Val2 > 40 && bgr.Val2 - bgr.Val0 > 25;
+        static bool Cyan(Scalar bgr) => bgr.Val0 > 185 && bgr.Val1 > 145 && bgr.Val2 < 45;
+
         if (Bright(green, new(634,493,596,53)) > .63 && Mean(23,23,150,38).Val1 < 160)
             return noTable with { Stage = Stage.Covered, Warning = Tr("开局、结算或确认面板", "Start, results or confirmation panel visible") };
 

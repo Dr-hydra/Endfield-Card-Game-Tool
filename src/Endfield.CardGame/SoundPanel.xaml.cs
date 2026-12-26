@@ -38,7 +38,12 @@ public partial class SoundPanel : UserControl
     private void SetChoices()
     {
         var track = Track.SelectedIndex;
-        Track.ItemsSource = new[] { Tr("紧张对局", "Tense"), Tr("胜利", "Victory"), Tr("失败", "Defeat") };
+        Track.ItemsSource = new[]
+        {
+            Tr("主界面／大厅", "Main menu / lobby"), Tr("普通对局", "Regular play"),
+            Tr("紧张局势（炸弹）", "Tense (bomb)"), Tr("余牌警告（1–2 张）", "Low cards (1–2 left)"),
+            Tr("胜利", "Victory"), Tr("失败", "Defeat")
+        };
         Track.SelectedIndex = track;
         foreach (var seat in new[] { Self, Left, Right })
         {
@@ -61,7 +66,10 @@ public partial class SoundPanel : UserControl
         Enable.IsChecked = options.Enabled;
         UseBoard.IsChecked = options.UseBoard;
         _folder = options.Folder ?? "";
+        _music[MusicTrack.Lobby] = options.LobbyMusicFile ?? "";
+        _music[MusicTrack.Regular] = options.RegularMusicFile ?? "";
         _music[MusicTrack.Tense] = options.MusicFile ?? "";
+        _music[MusicTrack.LowCards] = options.LowCardsMusicFile ?? "";
         _music[MusicTrack.Win] = options.WinMusicFile ?? "";
         _music[MusicTrack.Lose] = options.LoseMusicFile ?? "";
         Track.SelectedIndex = 0;
@@ -217,7 +225,7 @@ public partial class SoundPanel : UserControl
         if (TableAudio.SelectMusic(SelectedTrack,_music[SelectedTrack],Pack) is not { } path)
         { Report(Tr("请选择音乐文件。", "Choose a music file.")); return; }
         Report(Tr("试听  /  ", "Preview  /  ") + Path.GetFileName(path));
-        _preview.Play(Bgm.Value,false,path);
+        _preview.Play(TableAudio.MusicPlaybackVolume(Bgm.Value,path),false,path);
     }
 
     private void StopClick(object sender, RoutedEventArgs e)
@@ -234,7 +242,8 @@ public partial class SoundPanel : UserControl
         Female\TripleSingle.mp3, Male\Pairs.wav, Voice\Rocket.mp3
         Female\Pass#1.mp3, Female\Pass#2.mp3, Male\Chat#1.wav
         Effects\Play.wav, Effects\Bomb.mp3
-        Music\Tense.mp3, Music\Win.mp3, Music\Lose.mp3
+        Music\Lobby.mp3, Music\Regular.mp3, Music\Tense.mp3
+        Music\LowCards.mp3, Music\Win.mp3, Music\Lose.mp3
 
         Use # suffixes for random voice and effect variants. Music uses the first track.
         Files stay in place. Save the sound settings again to refresh them.
@@ -248,7 +257,8 @@ public partial class SoundPanel : UserControl
         女声\三带一.mp3、男声\连对.wav、通用\王炸.mp3
         女声\过牌#1.mp3、女声\过牌#2.mp3、男声\闲聊#1.wav
         特效\出牌.wav、特效\炸弹.mp3
-        紧张对局.mp3、胜利音乐.mp3、失败音乐.mp3
+        主菜单界面.mp3、常规对局背景音乐.mp3、紧张对局.mp3
+        一张牌_两张牌警告音乐.mp3、胜利音乐.mp3、失败音乐.mp3
 
         语音、特效加 # 后缀可随机选播。音乐固定使用第一首。文件保留在原目录，修改后重新保存设置即可刷新。
 
@@ -269,6 +279,8 @@ public partial class SoundPanel : UserControl
         {
             Enabled = Enable.IsChecked == true, UseBoard = UseBoard.IsChecked == true,
             Folder = _folder, MusicFile = _music[MusicTrack.Tense], Music = Music.IsChecked == true,
+            LobbyMusicFile = _music[MusicTrack.Lobby], RegularMusicFile = _music[MusicTrack.Regular],
+            LowCardsMusicFile = _music[MusicTrack.LowCards],
             WinMusicFile = _music[MusicTrack.Win], LoseMusicFile = _music[MusicTrack.Lose],
             Replay = Replay.IsChecked == true, Bids = Bids.IsChecked == true, Calls = Calls.IsChecked == true,
             Reminders = Reminders.IsChecked == true, Effects = Effects.IsChecked == true,

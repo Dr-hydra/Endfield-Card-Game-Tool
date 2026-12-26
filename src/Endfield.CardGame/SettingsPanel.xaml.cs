@@ -2,10 +2,12 @@
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using Endfield.CardGame.Cloud;
 using Endfield.CardGame.Core;
+using NAudio.CoreAudioApi;
 using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
@@ -55,6 +57,53 @@ public partial class SettingsPanel : UserControl
     }
 
     private void SourceChanged(object sender, SelectionChangedEventArgs e) => UpdateSource();
+
+    private void MuteGame(object sender, RoutedEventArgs e) => SetGameMute(true);
+    private void UnmuteGame(object sender, RoutedEventArgs e) => SetGameMute(false);
+
+    private void SetGameMute(bool muted)
+    {
+        var ids = new HashSet<uint>();
+        foreach (var game in Process.GetProcessesByName("Endfield"))
+        {
+            using (game) ids.Add((uint)game.Id);
+        }
+        if (ids.Count == 0)
+        {
+            Feedback.Text = Tr("未找到正在运行的 Endfield 游戏。", "Endfield is not running.");
+            return;
+        }
+
+        int changed = 0;
+        bool failed = false;
+        try
+        {
+            using var devices = new MMDeviceEnumerator();
+            foreach (var device in devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                using (device)
+                {
+                    try
+                    {
+                        var sessions = device.AudioSessionManager.Sessions;
+                        for (int i = 0; i < sessions.Count; i++)
+                        {
+                            using var session = sessions[i];
+                            if (!ids.Contains(session.GetProcessID)) continue;
+                            session.SimpleAudioVolume.Mute = muted;
+                            changed++;
+                        }
+                    }
+                    catch (COMException) { failed = true; }
+                }
+            }
+        }
+        catch (COMException) { failed = true; }
+
+        Feedback.Text = failed ? Tr("部分游戏音频会话无法访问，请重试。", "Some audio sessions could not be accessed. Try again.") :
+            changed == 0 ? Tr("未找到游戏音频会话，请先让游戏播放声音。", "No game audio session found. Play sound in the game first.") :
+            muted ? Tr("已静音游戏。", "Game muted.") : Tr("已解除游戏静音。", "Game unmuted.");
+    }
 
     internal void RefreshLanguage()
     {

@@ -134,6 +134,9 @@
   <sys:String x:Key="Ui.Save">Save and apply</sys:String>
   <sys:String x:Key="Ui.Revert">Revert</sys:String>
   <sys:String x:Key="Ui.SettingsHint">Switching engines cancels pending requests. Changing capture mode reconnects the window.</sys:String>
+  <sys:String x:Key="Ui.GameAudio">Game audio</sys:String>
+  <sys:String x:Key="Ui.MuteGame">Mute game</sys:String>
+  <sys:String x:Key="Ui.UnmuteGame">Unmute game</sys:String>
   <sys:String x:Key="Ui.EnableSound">Enable audio</sys:String>
   <sys:String x:Key="Ui.EnableHint">Toggle to immediately save and apply all audio settings</sys:String>
   <sys:String x:Key="Ui.Voices">Sound pack</sys:String>

@@ -7,7 +7,7 @@ using static Endfield.CardGame.UiText;
 
 namespace Endfield.CardGame;
 
-internal enum MusicTrack { Tense, Win, Lose }
+internal enum MusicTrack { Lobby, Regular, Tense, LowCards, Win, Lose }
 
 internal sealed record SoundOptions
 {
@@ -16,7 +16,10 @@ internal sealed record SoundOptions
     public bool Chat { get; init; }
     public double ChatChance { get; init; } = .20;
     public string Folder { get; init; } = "";
+    public string LobbyMusicFile { get; init; } = "";
+    public string RegularMusicFile { get; init; } = "";
     public string MusicFile { get; init; } = "";
+    public string LowCardsMusicFile { get; init; } = "";
     public string WinMusicFile { get; init; } = "";
     public string LoseMusicFile { get; init; } = "";
     public bool Music { get; init; } = true;
@@ -114,6 +117,9 @@ internal sealed class TableAudio : IDisposable
     private long _nextChat;
     private MusicTrack? _playing;
     private Guid? _settledGame;
+    private bool _awaitingResult;
+    private TimeSpan? _lastLobbySeen;
+    private bool _matching;
     private readonly Dictionary<MusicTrack,string?> _tracks = new();
 
     public TableAudio(Action<string> report)
@@ -128,7 +134,10 @@ internal sealed class TableAudio : IDisposable
         Stop();
         _options = options;
         _pack = pack;
+        _tracks[MusicTrack.Lobby] = SelectMusic(MusicTrack.Lobby,options.LobbyMusicFile,pack);
+        _tracks[MusicTrack.Regular] = SelectMusic(MusicTrack.Regular,options.RegularMusicFile,pack);
         _tracks[MusicTrack.Tense] = SelectMusic(MusicTrack.Tense,options.MusicFile,pack);
+        _tracks[MusicTrack.LowCards] = SelectMusic(MusicTrack.LowCards,options.LowCardsMusicFile,pack);
         _tracks[MusicTrack.Win] = SelectMusic(MusicTrack.Win,options.WinMusicFile,pack);
         _tracks[MusicTrack.Lose] = SelectMusic(MusicTrack.Lose,options.LoseMusicFile,pack);
     }
@@ -141,55 +150,131 @@ internal sealed class TableAudio : IDisposable
         return IncludedMusic.Pick("Music."+track);
     }
 
-    private void UpdateMusic(Position? position, Stage stage)
+    internal static double MusicPlaybackVolume(double volume, string? file)
+    {
+        // Raise the default listening level while keeping mute and maximum at the slider endpoints.
+        double playbackVolume = Math.Pow(Math.Clamp(volume,0,1),.75);
+        if (file == null || !string.Equals(Path.GetDirectoryName(file),MusicFolder,StringComparison.OrdinalIgnoreCase))
+            return playbackVolume;
+        // Match the bundled tracks to Regular.mp3 (-22.54 LUFS integrated).
+        double attenuationDb = Path.GetFileName(file).ToLowerInvariant() switch
+        {
+            "lobby.mp3" => 15.32,
+            "lowcards.mp3" => 8.30,
+            "m004.mp3" => 4.51,
+            "m006.mp3" => 1.65,
+            "m007.mp3" => 6.74,
+            _ => 0
+        };
+        return playbackVolume * Math.Pow(10,-attenuationDb / 20);
+    }
+
+    private void PlayMusic(MusicTrack track, bool loop = true)
+    {
+        if (loop && _playing == track) return;
+        _playing = track;
+        var file = _tracks[track];
+        _music.Play(MusicPlaybackVolume(_options.MusicVolume,file),loop,file);
+    }
+
+    private void UpdateMusic(Position? position, Stage stage, Entry entry)
     {
         if (!_options.Music) return;
-        // History keeps the finished deal even in the lobby. Only announce its result once.
+        if (stage == Stage.Lobby ||
+            stage == Stage.Covered && position == null && _playing is (null or MusicTrack.Lobby))
+        {
+            if ((_playing is MusicTrack.Win or MusicTrack.Lose) && _music.Playing) return;
+            if (IsEventLobby(entry))
+            {
+                _awaitingResult = false;
+                _matching = entry == Entry.Matching;
+                PlayMusic(MusicTrack.Lobby);
+            }
+            else
+            {
+                _music.Stop();
+                _playing = null;
+            }
+            return;
+        }
+        if (stage is Stage.Dealing or Stage.Bidding)
+        {
+            _awaitingResult = false;
+            _matching = false;
+            PlayMusic(MusicTrack.Regular);
+            return;
+        }
         if (position?.Won is bool won)
         {
-            if (_settledGame != position.Version.Id)
-            {
-                _settledGame = position.Version.Id;
-                if (stage != Stage.Lobby)
-                {
-                    var result = won ? MusicTrack.Win : MusicTrack.Lose;
-                    _playing = result;
-                    _music.Play(_options.MusicVolume,false,_tracks[result]);
-                    return;
-                }
-            }
-            if (stage != Stage.Lobby || _music.Playing) return;
+            _awaitingResult = false;
+            if (_settledGame == position.Version.Id) return;
+            _settledGame = position.Version.Id;
+            PlayMusic(won ? MusicTrack.Win : MusicTrack.Lose,false);
+            return;
         }
-        if (_playing == MusicTrack.Tense) return;
-        _playing = MusicTrack.Tense;
-        _music.Play(_options.MusicVolume,true,_tracks[MusicTrack.Tense]);
+        _awaitingResult |= stage == Stage.Result;
+        if (_awaitingResult)
+        {
+            if (_playing is not (MusicTrack.Win or MusicTrack.Lose))
+            {
+                _music.Stop();
+                _playing = null;
+            }
+            return;
+        }
+        PlayMusic(InGameTrack(position));
+    }
+
+    private static bool IsEventLobby(Entry entry) =>
+        entry is Entry.Home or Entry.ChooseMode or Entry.Match or Entry.Matching;
+
+    private static MusicTrack InGameTrack(Position? position)
+    {
+        if (position == null) return MusicTrack.Regular;
+        var counts = position.Counts;
+        if (counts.Self is 1 or 2 || counts.Left is 1 or 2 || counts.Right is 1 or 2)
+            return MusicTrack.LowCards;
+        return position.History.Any(turn => turn.Cards.Count is 2 or 4 &&
+            Rules.Parse(turn.Cards).Any(move => move.Kind is Kind.Bomb or Kind.Rocket))
+            ? MusicTrack.Tense : MusicTrack.Regular;
     }
 
     public void Update(Session session, bool suspended)
     {
         var screen = session.Latest;
-        bool active = !suspended && _options.Enabled && screen is { Ended:false, Table:not null } &&
+        var table = screen?.Table;
+        var stage = table?.Frame.Stage ?? Stage.Lobby;
+        // A masked frame can look like an empty lobby before the game UI returns.
+        if (stage == Stage.Lobby && table?.Frame.Entry == Entry.None && table.Position is { Finished:false })
+            stage = Stage.Covered;
+        bool sourceActive = !suspended && _options.Enabled && screen is { Ended:false } &&
             (session.IsReplay ? _options.Replay && !session.Holding && !session.Rebuilding :
              session.Window?.Active == true);
-        if (!active)
+        bool tableActive = sourceActive && table != null;
+        if (!tableActive)
         {
             session.DiscardSounds();
             if (_running)
             {
                 StopVoices();
                 _effect.Stop();
-                _music.Pause(true);
-                _running = false;
             }
-            return;
         }
-        if (!_running)
+        _running = tableActive;
+        var frame = table?.Frame;
+        bool lobbyTransition = sourceActive && _playing == MusicTrack.Lobby &&
+            (frame == null || frame.Entry == Entry.None && stage is (Stage.Lobby or Stage.Covered)) &&
+            (_matching || _lastLobbySeen is { } seen && screen!.At >= seen &&
+             screen.At - seen <= TimeSpan.FromSeconds(8));
+        if (tableActive && frame != null)
         {
-            _running = true;
-            _music.Pause(false);
+            if (stage == Stage.Lobby && IsEventLobby(frame.Entry))
+                _lastLobbySeen = screen!.At;
+            if (!lobbyTransition)
+                UpdateMusic(table?.Position,stage,frame.Entry);
+            while (session.TakeSound() is { } cue) PlayCue(cue);
         }
-        UpdateMusic(screen!.Table!.Position,screen.Table.Frame.Stage);
-        while (session.TakeSound() is { } cue) PlayCue(cue);
+        _music.Pause(!tableActive && !lobbyTransition);
     }
 
     private void PlayCue(TableSound cue)
@@ -238,6 +323,9 @@ internal sealed class TableAudio : IDisposable
         _running = false;
         _playing = null;
         _settledGame = null;
+        _awaitingResult = false;
+        _lastLobbySeen = null;
+        _matching = false;
         _nextChat = 0;
     }
 

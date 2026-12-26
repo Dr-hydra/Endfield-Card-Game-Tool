@@ -71,6 +71,9 @@ public sealed class SoundPack
         Add("Play","出牌"); Add("Deal","发牌"); Add("Win","胜利"); Add("Lose","失败");
         Add("Chat","闲聊","随意语音"); Add("Spring","春天"); Add("BGM","背景音乐");
         Add("Tense","紧张对局","紧张对局音乐");
+        Add("Lobby","主菜单界面","大厅音乐");
+        Add("Regular","常规对局背景音乐","普通对局");
+        Add("LowCards","一张牌_两张牌警告音乐","余牌警告");
         return a;
     }
 
@@ -122,7 +125,7 @@ public sealed class SoundPack
                     if (key == null)
                     {
                         if (!Aliases.TryGetValue(name,out var cue)) continue;
-                        if (cue is "BGM" or "Tense") prefix = "Music";
+                        if (cue is "BGM" or "Tense" or "Lobby" or "Regular" or "LowCards") prefix = "Music";
                         if (prefix == "Voice" && cue is "Deal" or "Play" or "Win" or "Lose" or "Spring") prefix = "Effects";
                         key = prefix+"."+cue;
                     }
