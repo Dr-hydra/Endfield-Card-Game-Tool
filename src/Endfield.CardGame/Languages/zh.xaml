@@ -134,6 +134,9 @@
   <sys:String x:Key="Ui.Save">保存并应用</sys:String>
   <sys:String x:Key="Ui.Revert">还原修改</sys:String>
   <sys:String x:Key="Ui.SettingsHint">切换 AI 来源会取消当前请求。修改采集方式后会重新连接窗口。</sys:String>
+  <sys:String x:Key="Ui.GameAudio">游戏原声</sys:String>
+  <sys:String x:Key="Ui.MuteGame">静音游戏</sys:String>
+  <sys:String x:Key="Ui.UnmuteGame">解除游戏静音</sys:String>
   <sys:String x:Key="Ui.EnableSound">启用对局声音</sys:String>
   <sys:String x:Key="Ui.EnableHint">切换时立即保存并应用当前声音设置</sys:String>
   <sys:String x:Key="Ui.Voices">语音与音效</sys:String>

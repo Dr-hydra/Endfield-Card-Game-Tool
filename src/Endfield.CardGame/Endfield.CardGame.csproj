@@ -19,6 +19,7 @@
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <Resource Include="wechat-appreciation.png" />
     <Content Include="Music/*.mp3" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Soundboard/v????.mp3" CopyToOutputDirectory="PreserveNewest" />
